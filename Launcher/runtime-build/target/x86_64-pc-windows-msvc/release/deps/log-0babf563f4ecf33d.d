@@ -1,0 +1,10 @@
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\RELEASE\runtime-build\target\x86_64-pc-windows-msvc\release\deps\log-0babf563f4ecf33d.d: C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\lib.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\macros.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\serde.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\__private_api.rs
+
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\RELEASE\runtime-build\target\x86_64-pc-windows-msvc\release\deps\liblog-0babf563f4ecf33d.rlib: C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\lib.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\macros.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\serde.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\__private_api.rs
+
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\RELEASE\runtime-build\target\x86_64-pc-windows-msvc\release\deps\liblog-0babf563f4ecf33d.rmeta: C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\lib.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\macros.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\serde.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\__private_api.rs
+
+C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\lib.rs:
+C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\macros.rs:
+C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\serde.rs:
+C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\log-0.4.35\src\__private_api.rs:

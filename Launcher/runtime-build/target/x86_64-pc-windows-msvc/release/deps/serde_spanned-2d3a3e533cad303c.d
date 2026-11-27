@@ -1,0 +1,9 @@
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\RELEASE\runtime-build\target\x86_64-pc-windows-msvc\release\deps\serde_spanned-2d3a3e533cad303c.d: C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\lib.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\spanned.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\de.rs
+
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\RELEASE\runtime-build\target\x86_64-pc-windows-msvc\release\deps\libserde_spanned-2d3a3e533cad303c.rlib: C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\lib.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\spanned.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\de.rs
+
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\RELEASE\runtime-build\target\x86_64-pc-windows-msvc\release\deps\libserde_spanned-2d3a3e533cad303c.rmeta: C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\lib.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\spanned.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\de.rs
+
+C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\lib.rs:
+C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\spanned.rs:
+C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_spanned-1.1.3\src\de.rs:

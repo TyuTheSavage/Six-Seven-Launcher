@@ -1,0 +1,10 @@
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/089f1c7f3275fde4\out\victory_launcher.d: src\main.rs C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\embedded-victory.exe C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\embedded-play.ps1
+
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/089f1c7f3275fde4\out\victory_launcher.exe: src\main.rs C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\embedded-victory.exe C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\embedded-play.ps1
+
+src\main.rs:
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\embedded-victory.exe:
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\embedded-play.ps1:
+
+# env-dep:VICTORY_EMBEDDED_PLAY=C:\\Users\\TyuTheSavage\\Documents\\Git\\VIctory-Belobug-AMD-TyuTheSavage\\Launcher\\runtime-build\\target\\x86_64-pc-windows-msvc\\release\\build\\victory-launcher/1626fe60cad8eb2b\\out\\embedded-play.ps1
+# env-dep:VICTORY_EMBEDDED_RUNTIME=C:\\Users\\TyuTheSavage\\Documents\\Git\\VIctory-Belobug-AMD-TyuTheSavage\\Launcher\\runtime-build\\target\\x86_64-pc-windows-msvc\\release\\build\\victory-launcher/1626fe60cad8eb2b\\out\\embedded-victory.exe

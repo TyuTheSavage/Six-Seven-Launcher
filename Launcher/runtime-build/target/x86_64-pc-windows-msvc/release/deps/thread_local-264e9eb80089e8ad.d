@@ -1,0 +1,9 @@
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\RELEASE\runtime-build\target\x86_64-pc-windows-msvc\release\deps\thread_local-264e9eb80089e8ad.d: C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\lib.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\cached.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\thread_id.rs
+
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\RELEASE\runtime-build\target\x86_64-pc-windows-msvc\release\deps\libthread_local-264e9eb80089e8ad.rlib: C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\lib.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\cached.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\thread_id.rs
+
+C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\RELEASE\runtime-build\target\x86_64-pc-windows-msvc\release\deps\libthread_local-264e9eb80089e8ad.rmeta: C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\lib.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\cached.rs C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\thread_id.rs
+
+C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\lib.rs:
+C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\cached.rs:
+C:\Users\TyuTheSavage\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thread_local-1.1.10\src\thread_id.rs:
