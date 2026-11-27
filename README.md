@@ -1,31 +1,50 @@
-# VIctory-Launcher-TyuTheSavage
+## GTA VIctory Launcher by TyuTheSavage
 
-# This repo currently has no nvidia compatibility YET
-# Source code and compilation already made including FSR4
+# Overview
+- A GTA VI Windows Launcher, that runs from a Xbox Build copy of GTA VI (not included).
+- Modified version of `https://github.com/trustno1-coder/VIctory-NVIDIA`, with AMD features (basically a full launcher).
 
-**basically this is the latest version that is compiled so you won't need MSVC or RustC**
+# Features
+- Intuitive RustC launcher with path selection of game executable, DLSS and FSR paths.
+- In game menu for selection of Upscaling, Frame Generation, Console type, Resolution and more.
 
-- The whole code used is in the repo and commit, the release is what you need for the game to actually run
-- This includes FSR4K
+# NVIDIA Features
+- DLSS Upscaling on NVIDIA GPUs with quality presets.
+- DLSS Frame Generation on NVIDIA GPUs with 2x (4000s) and 3x, 4x, 5x and 6x (5000s) multipliers.
 
-Note that series-x is enabled by default. Fsr4K and RayTracing only work on series-x. RayTracing disabled by default.
+# AMD Features
+- FSR4 Upscaling with quality presets.
+- FSR3 Frame Generation with 2x multiplier.
+
+# Usage
+- Use the latest release, run, point to correct paths, game runs.
+- You can also build it yourself, ALL the code is public in this repository.
 
 # Performance
-On a system with AMD Ryzen 5 7600X, 32GiB RAM 6000MT/s, RX 7800XT, Crucial T700 PCIe 5.0:
+- AMD Ryzen 5 7600X 5.5GHz 6C/12T
+- Radeon RX 7800XT 16GB 2700MHz
+- 2x16GiB (32GiB) DDR5 6000MT/s RAM
+- Crucial T700 PCIe Gen. 5
 
-- **CPU**: usage is low
-- **RAM**: 32/32GiB + 3-5 GiB of SWAP
-- **GPU**: 100%, not full power draw, but full boost clock
-- **FPS**: 3 to 21
+- CPU: medium usage
+- RAM: 32/32GiB + 1-3 GiB of SWAP
+- GPU: 100%, not full power draw, but full boost clock. Has headroom for FG.
+- FPS: native 15-25, framegen 30-50.
 
-# Issues
-- Foliage is cursed, appearing and disappearing rapidly.
-- After ~15 minutes of gameplay, the video and audio pipeline break, running at <5 FPS, requiring a game restart.
-- Keyboard input works, mouse doesn't; you need an Xbox One Controller or emulator.
-- Indoor lighting is broken.
-- Map loads in very slow, even on a 12GiB/s drive, so expect low-poly textures until they all load in.
+# Known Issues
+- Some foliage is cursed, appearing and disappearing, less than in the previous commit.
+- Sun is too bright, shadows too dark.
+- Actor is too bright in some shadows.
+- Actor's shadow is a box.
+
+# Fixed Issues
+- Audio pipeline is fixed.
+- Indoor lighting is better.
+- Map loads in way faster.
 
 # Copyright
-- 2026- TyuTheSavage (Launcher)
-- 2026- Belobug & its branch sub-copyrights & credits (Translation)
-- 2026 - GPUOpen-LibrariesAndSDKs & its branch sub-copyrights & credits (FSR SDK)
+- TyuTheSavage - Launcher and AMD Addon
+- trustno1-coder - NVIDIA code used
+- Marvisak - VIctory
+- NVIDIA - DLSS and FG
+- AMD - FSR

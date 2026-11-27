@@ -1,7 +1,9 @@
-cargo:rerun-if-changed=C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\VIctory-Belobug-AMD\target/diag/victory.exe
-cargo:rerun-if-changed=C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\VIctory-Belobug-AMD\scripts/play.ps1
-cargo:rerun-if-changed=C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\icon.ico
-cargo:rerun-if-changed=C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\icon.rc
-cargo:rustc-env=VICTORY_EMBEDDED_RUNTIME=C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\embedded-victory.exe
-cargo:rustc-env=VICTORY_EMBEDDED_PLAY=C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\embedded-play.ps1
-cargo:rustc-link-arg=C:\Users\TyuTheSavage\Documents\Git\VIctory-Belobug-AMD-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\launcher-icon.res
+cargo:rerun-if-env-changed=VICTORY_NVIDIA_RUNTIME
+cargo:rerun-if-changed=C:\Users\TyuTheSavage\Documents\Git\VIctory-Launcher-TyuTheSavage\Launcher\runtime-build\target\release\victory.exe
+cargo:rustc-env=VICTORY_EMBEDDED_NVIDIA_RUNTIME=C:\Users\TyuTheSavage\Documents\Git\VIctory-Launcher-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\embedded-nvidia-victory.exe
+cargo:rerun-if-env-changed=VICTORY_NVIDIA_PLAY
+cargo:rerun-if-changed=C:\Users\TyuTheSavage\Documents\Git\VIctory-Launcher-TyuTheSavage\VIctory-NVIDIA\scripts\play-foxhound.ps1
+cargo:rustc-env=VICTORY_EMBEDDED_NVIDIA_PLAY=C:\Users\TyuTheSavage\Documents\Git\VIctory-Launcher-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\embedded-nvidia-play.ps1
+cargo:rerun-if-changed=C:\Users\TyuTheSavage\Documents\Git\VIctory-Launcher-TyuTheSavage\Launcher\icon.ico
+cargo:rerun-if-changed=C:\Users\TyuTheSavage\Documents\Git\VIctory-Launcher-TyuTheSavage\Launcher\icon.rc
+cargo:rustc-link-arg=C:\Users\TyuTheSavage\Documents\Git\VIctory-Launcher-TyuTheSavage\Launcher\runtime-build\target\x86_64-pc-windows-msvc\release\build\victory-launcher/1626fe60cad8eb2b\out\launcher-icon.res
