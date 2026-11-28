@@ -36,9 +36,9 @@
 - Sun is too bright, shadows too dark.
 - Actor is too bright in some shadows.
 - Actor's shadow is a box.
+- Audio pipeline STILL NOT FIXED, game randomly stutters and enters unplayable state until restart.
 
 # Fixed Issues
-- Audio pipeline is fixed.
 - Indoor lighting is better.
 - Map loads in way faster.
 
