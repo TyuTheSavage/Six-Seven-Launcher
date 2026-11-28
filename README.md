@@ -1,7 +1,7 @@
-## GTA VIctory Launcher by TyuTheSavage
+## VIctory Launcher by TyuTheSavage
 
 # Overview
-- A GTA VI Windows Launcher, that runs from a Xbox Build copy of GTA VI (not included).
+- A Windows Launcher, that runs from a Xbox Build copy (not included).
 - Modified version of `https://github.com/trustno1-coder/VIctory-NVIDIA`, with AMD features (basically a full launcher).
 
 # Features
