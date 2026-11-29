@@ -399,7 +399,6 @@ struct UpscaleApi {
 static UPSCALE_API: OnceLock<UpscaleApi> = OnceLock::new();
 struct UpscaleContextState {
     context: Box<Context>,
-    render: [u32; 2],
     output: [u32; 2],
     // AMD's API requires every chained create descriptor to live until the
     // context is destroyed; Boxes keep their addresses stable in this map.
@@ -410,6 +409,11 @@ struct UpscaleContextState {
 // SAFETY: all access to the SDK context is serialized by UPSCALE_CONTEXTS.
 unsafe impl Send for UpscaleContextState {}
 static UPSCALE_CONTEXTS: Mutex<Option<HashMap<usize, UpscaleContextState>>> = Mutex::new(None);
+/// Contexts replaced by one for another output size. Lists recorded with them may not have
+/// run yet, and this is no place to wait for them (a list is being recorded), so they are
+/// kept until the title destroys its upscaler, where submitted work is waited for
+/// ([`upscale_destroyed`]).
+static UPSCALE_RETIRED: Mutex<Vec<UpscaleContextState>> = Mutex::new(Vec::new());
 
 fn load_upscaler(dir: &Path) -> Result<UpscaleApi, String> {
     use windows_sys::Win32::System::LibraryLoader::{
@@ -451,17 +455,20 @@ pub(crate) fn upscale(host: &crate::host::HostList, up: &super::Upscale) -> Resu
     let output = up.camera.output;
     let mut all = UPSCALE_CONTEXTS.lock().unwrap_or_else(|e| e.into_inner());
     let contexts = all.get_or_insert_with(HashMap::new);
-    if contexts.get(&up.context).is_none_or(|c| c.render != render || c.output != output) {
-        if let Some(mut old) = contexts.remove(&up.context) {
-            // SAFETY: serialized access; prior command submissions are finished before recreation.
-            unsafe { (api.destroy)(&mut *old.context, std::ptr::null()) };
+    // One context per output size: it is made for render sizes up to the output's (below), so
+    // a change of the render size alone (another upscale mode's, or a dynamic one) needs no
+    // new context. It used to be made for the render size of the moment, and remade, the old
+    // one destroyed at once, whenever that changed.
+    if contexts.get(&up.context).is_none_or(|c| c.output != output) {
+        if let Some(old) = contexts.remove(&up.context) {
+            UPSCALE_RETIRED.lock().unwrap_or_else(|e| e.into_inner()).push(old);
         }
         let host_gpu = crate::host::host().ok_or("host D3D12 device is not ready")?;
         let mut backend = Box::new(CreateBackend { header: Header::new(CREATE_BACKEND_DX12), device: host_gpu.device.as_raw() });
         let mut version = Box::new(Version { header: Header::new(0x0001_000b), version: (4 << 22) | (1 << 12) | 2 });
         let mut create = Box::new(UpscaleCreate {
             header: Header::new(0x0001_0000), flags: up.camera.flags,
-            max_render: render.into(), max_output: output.into(), message: 0,
+            max_render: output.into(), max_output: output.into(), message: 0,
         });
         version.header.next = (&raw mut *backend).cast();
         create.header.next = (&raw mut *version).cast();
@@ -471,7 +478,7 @@ pub(crate) fn upscale(host: &crate::host::HostList, up: &super::Upscale) -> Resu
         if code != OK || context.is_null() {
             return Err(format!("FSR 4 context creation failed ({code:#x}) for {render:?} -> {output:?}"));
         }
-        contexts.insert(up.context, UpscaleContextState { context, render, output, _create: create, _version: version, _backend: backend });
+        contexts.insert(up.context, UpscaleContextState { context, output, _create: create, _version: version, _backend: backend });
         tracing::info!(render = ?render, output = ?output, "FSR 4 upscaler: context created on the host D3D12 device");
     }
     let state = contexts.get_mut(&up.context).expect("FSR 4 context created above");
@@ -513,8 +520,12 @@ pub(crate) fn upscale_destroyed(context: usize) {
         let mut all = UPSCALE_CONTEXTS.lock().unwrap_or_else(|e| e.into_inner());
         all.as_mut().and_then(|contexts| contexts.remove(&context))
     };
-    if let Some(mut old) = old {
-        crate::external::finish_submitted();
+    let retired = std::mem::take(&mut *UPSCALE_RETIRED.lock().unwrap_or_else(|e| e.into_inner()));
+    if old.is_none() && retired.is_empty() {
+        return;
+    }
+    crate::external::finish_submitted();
+    for mut old in old.into_iter().chain(retired) {
         // SAFETY: all submitted work using this context has finished.
         unsafe { (api.destroy)(&mut *old.context, std::ptr::null()) };
     }

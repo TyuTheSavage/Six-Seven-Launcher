@@ -984,9 +984,16 @@ pub fn upscale(up: &Upscale) -> Taken {
             }
             if fsr_upscale {
                 match fsr::upscale(host, &up) {
-                    Ok(()) => true,
-                    Err(why) => { tracing::error!("FSR 4 upscaler: {why}"); false }
+                    // The output's contents are the host's now, not title memory's (as
+                    // after DLSS, `evaluate`).
+                    Ok(()) => crate::external::output_written(up.resources[OUTPUT].0),
+                    Err(why) => tracing::error!("FSR 4 upscaler: {why}"),
                 }
+                // Recorded, also when the dispatch failed: FidelityFX may have set its own
+                // root signature and descriptor heaps on the list before it gave up, and
+                // the title's state is set again only for work that says it recorded
+                // (`list::external`).
+                true
             } else {
                 dlss && evaluate(host, &up, id)
             }
