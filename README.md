@@ -23,8 +23,9 @@
 
 # Saves
 - Since this tool makes two launchers into one, it was normal that its cache was separate, for each, so I made the saves be separate.
-- Pre 3.00 releases save under: ```\data```. This is now the path for NVIDIA - foxhound.
-- For AMD, run the AMD launcher one and you can either zip the ```7952987A``` folder and import in the GUI, or copy paste it under ```GPU-Launcher\AMD\data```.
+- Release 3.10 changes how the saves are being processed once again (sorry).
+- AMD: ```%localappdata%\Six-Seven Launcher\AMD\``` (here are cache, data, fidelity-fx)
+- NVIDIA: same path as original launcher (cant name it), and the build files are at ```%localappdata%\Six-Seven Launcher\NVIDIA\```
 
 # Performance
 - AMD Ryzen 5 7600X 5.5GHz 6C/12T
