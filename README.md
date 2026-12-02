@@ -26,16 +26,15 @@
 - Pre 3.00 releases save under: ```\data```. This is now the path for NVIDIA - foxhound.
 - For AMD, run the AMD launcher one and you can either zip the ```7952987A``` folder and import in the GUI, or copy paste it under ```GPU-Launcher\AMD\data```.
 
-# Performance
-- AMD Ryzen 5 7600X 5.5GHz 6C/12T
-- Radeon RX 7800XT 16GB 2700MHz
-- 2x16GiB (32GiB) DDR5 6000MT/s RAM
-- Crucial T700 PCIe Gen. 5
+# Performance SeriesX Jaxe
+- 7600X, 32GiB RAM, 7800XT 16GiB
+- 4K, FSR3 Quality, FSR3 FG, RT Off
+- 30 to 50FPS after framegen.
 
-- CPU: medium usage
-- RAM: 28/32GiB
-- GPU: 100%, not full power draw, but full boost clock. Has headroom for FG.
-- FPS: native 15-25, framegen 30-50.
+# Performance SeriesS foxhound
+- 7600X, 16GiB RAM, 4060Ti 8GB
+- 1080p, DLSS Performance, DLSS FG, RT Off
+- 20 to 50 FPS after framegen.
 
 # Known Issues
 - Poor performance randomly.
