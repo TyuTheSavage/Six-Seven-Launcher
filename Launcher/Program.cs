@@ -4,15 +4,15 @@ using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("VIctory-Launcher")]
-[assembly: AssemblyProduct("VIctory-Launcher")]
-[assembly: AssemblyDescription("GPU-selecting VIctory launcher")]
+[assembly: AssemblyTitle("Six-Seven Launcher")]
+[assembly: AssemblyProduct("Six-Seven Launcher")]
+[assembly: AssemblyDescription("GPU-selecting game launcher")]
 
 internal static class Program
 {
     private static readonly string AppRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "VIctory", "GPU-Launcher");
+        "Six-Seven Launcher");
 
     [STAThread]
     private static void Main()
@@ -37,9 +37,9 @@ internal static class Program
     private static void LaunchNvidia()
     {
         string folder = Path.Combine(AppRoot, "NVIDIA");
-        Extract("VIctoryGPU.NVIDIA.Foxhound.exe", "NVIDIA\\Foxhound.exe");
-        Extract("VIctoryGPU.NVIDIA.victory.exe", "NVIDIA\\victory.exe");
-        Extract("VIctoryGPU.NVIDIA.LICENSE.txt", "NVIDIA\\LICENSE.txt");
+        Extract("SixSeven.NVIDIA.Foxhound.exe", "NVIDIA\\Foxhound.exe");
+        Extract("SixSeven.NVIDIA.runtime.exe", "NVIDIA\\victory.exe");
+        Extract("SixSeven.NVIDIA.LICENSE.txt", "NVIDIA\\LICENSE.txt");
         Process.Start(new ProcessStartInfo
         {
             FileName = Path.Combine(folder, "Foxhound.exe"),
@@ -51,17 +51,17 @@ internal static class Program
     private static void LaunchAmd()
     {
         string folder = Path.Combine(AppRoot, "AMD");
-        Extract("VIctoryGPU.AMD.victory.exe", "AMD\\victory.exe");
-        Extract("VIctoryGPU.AMD.VIctory.ps1", "AMD\\VIctory.ps1");
-        Extract("VIctoryGPU.AMD.LICENSE.txt", "AMD\\LICENSE.txt");
-        Extract("VIctoryGPU.AMD.FSR-LICENSE.md", "AMD\\fidelityfx-sdk-v2.4.0\\LICENSE.md");
+        Extract("SixSeven.AMD.jaxe.exe", "AMD\\jaxe.exe");
+        Extract("SixSeven.AMD.JAXE.ps1", "AMD\\JAXE.ps1");
+        Extract("SixSeven.AMD.LICENSE.txt", "AMD\\LICENSE.txt");
+        Extract("SixSeven.AMD.FSR-LICENSE.md", "AMD\\fidelityfx-sdk-v2.4.0\\LICENSE.md");
         string powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
             "WindowsPowerShell\\v1.0\\powershell.exe");
         Process.Start(new ProcessStartInfo
         {
             FileName = powershell,
             Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File \"" +
-                Path.Combine(folder, "VIctory.ps1") + "\"",
+                Path.Combine(folder, "JAXE.ps1") + "\"",
             WorkingDirectory = folder,
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -73,7 +73,7 @@ internal static class Program
     {
         public ChoiceWindow()
         {
-            Text = "VIctory-Launcher";
+            Text = "Six-Seven Launcher";
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -85,7 +85,7 @@ internal static class Program
 
             var heading = new Label
             {
-                Text = "VICTORY",
+                Text = "SIX-SEVEN",
                 Font = new System.Drawing.Font("Segoe UI Semibold", 22F),
                 ForeColor = System.Drawing.Color.FromArgb(240, 56, 67),
                 AutoSize = true,
@@ -93,16 +93,24 @@ internal static class Program
             };
             var prompt = new Label
             {
-                Text = "Choose which GPU launcher to open:",
+                Text = "Choose which GPU to launch:",
                 AutoSize = true,
                 Location = new System.Drawing.Point(31, 72)
             };
-            var nvidia = MakeButton("NVIDIA  ·  Foxhound", 31, 112);
-            var amd = MakeButton("AMD  ·  VIctory AMD", 31, 166);
+            var copyright = new Label
+            {
+                Text = "© TyuTheSavage",
+                AutoSize = true,
+                ForeColor = System.Drawing.Color.FromArgb(150, 150, 156),
+                Location = new System.Drawing.Point(31, 96)
+            };
+            var nvidia = MakeButton("NVIDIA  ·  Foxhound", 31, 122);
+            var amd = MakeButton("AMD  ·  JAXE", 31, 174);
             nvidia.Click += delegate { StartSelected(LaunchNvidia); };
             amd.Click += delegate { StartSelected(LaunchAmd); };
             Controls.Add(heading);
             Controls.Add(prompt);
+            Controls.Add(copyright);
             Controls.Add(nvidia);
             Controls.Add(amd);
             AcceptButton = nvidia;
@@ -132,7 +140,7 @@ internal static class Program
             catch (Exception ex)
             {
                 MessageBox.Show(this, "Could not start the selected launcher.\r\n\r\n" + ex.Message,
-                    "VIctory-Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    "Six-Seven Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }
