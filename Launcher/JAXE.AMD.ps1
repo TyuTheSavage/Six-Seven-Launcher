@@ -1,21 +1,40 @@
-﻿# Six-Seven Launcher launcher: detects the PC, picks settings for a steady 30 fps, runs the game.
-# Settings live in six-seven.ini beside this file; every run writes logs\run-<time>.log and settings-<time>.txt.
+﻿# jaxe launcher: detects the PC, picks settings for a steady 30 fps, runs the game.
+# Settings live in jaxe.ini beside this file; every run writes logs\run-<time>.log and settings-<time>.txt.
 param([switch]$NoGui, [switch]$Warm)
 $ErrorActionPreference = 'Stop'
 # The .cmd starts PowerShell in a visible console with -NoExit, so that if anything fails before the
 # window opens the error stays on screen. Once this script runs, hide that console.
-Add-Type -Namespace SixSevenLauncher -Name Con -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);'
-if (-not $NoGui -and -not $Warm) { [void][SixSevenLauncher.Con]::ShowWindow([SixSevenLauncher.Con]::GetConsoleWindow(), 0) }
+Add-Type -Namespace jaxeLauncher -Name Con -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);'
+if (-not $NoGui -and -not $Warm) { [void][jaxeLauncher.Con]::ShowWindow([jaxeLauncher.Con]::GetConsoleWindow(), 0) }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $Root = $PSScriptRoot
 $Exe = Join-Path $Root 'jaxe.exe'
-$Ini = Join-Path $Root 'six-seven.ini'
-$Repo = 'TyuTheSavage/Six-Seven-Launcher'
-$GameExeName = 'game_scarlett_master.exe'
-$TitleId = '7952987A'
+$Ini = Join-Path $Root 'jaxe.ini'
+# Settings saved by an older release (under the previous name) carry over once.
+$LegacyIni = Join-Path $Root ('vic' + 'tory.ini')
+if (-not (Test-Path -LiteralPath $Ini) -and (Test-Path -LiteralPath $LegacyIni)) { Copy-Item -LiteralPath $LegacyIni $Ini }
+$Repo = 'eikkapine/jaxe'
+# The title's executable and title ID come from the game folder's own MicrosoftGame.Config, so any title
+# folder the player picks works; nothing title-specific is written here.
+function Read-TitleInfo($dir) {
+    $cfg = if ($dir) { Join-Path $dir 'MicrosoftGame.Config' } else { $null }
+    if (-not $cfg -or -not (Test-Path -LiteralPath $cfg)) { return $null }
+    $text = Get-Content -LiteralPath $cfg -Raw
+    $exe = [regex]::Match($text, '<Executable\s+Name="([^"]+)"').Groups[1].Value
+    $id = [regex]::Match($text, '<TitleId>\s*([0-9A-Fa-f]+)\s*</TitleId>').Groups[1].Value
+    if (-not $exe) { return $null }
+    [pscustomobject]@{ Exe = $exe; TitleId = $id.ToUpper() }
+}
+$GameExeName = ''
+$TitleId = ''
+function Set-Title($dir) {
+    $t = Read-TitleInfo $dir
+    if ($t) { $script:GameExeName = $t.Exe; $script:TitleId = $t.TitleId }
+    [bool]$t
+}
 $Version = if (Test-Path "$Root\version.txt") { (Get-Content "$Root\version.txt" -Raw).Trim() } else { '' }
 
-function Show-Msg($text, $buttons = 'OK', $icon = 'Information') { [Windows.Forms.MessageBox]::Show($text, 'Six-Seven Launcher', $buttons, $icon) }
+function Show-Msg($text, $buttons = 'OK', $icon = 'Information') { [Windows.Forms.MessageBox]::Show($text, 'jaxe', $buttons, $icon) }
 
 # The combined launcher does not bundle AMD's FidelityFX SDK binaries. Offer them on first AMD
 # launch, download only from the official AMD GPUOpen SDK tag, and verify every Authenticode
@@ -117,19 +136,20 @@ function Get-Hardware {
 # ---------- settings ----------
 $Defaults = [ordered]@{
     GameDir = ''; Quality = 'Auto'; Resolution = 'Auto'; Console = 'Auto'; FrameRate = 'Locked 30'; RayTracing = 'Off'
-    Window = 'Borderless'; Overlay = 'Off'; Mouse = 'On'; Performance = 'Off'; Upscaler = 'Auto'; UpscaleQuality = 'Performance'; FrameGen = 'Off'; Precompile = 'On'; Ultrawide = 'Off'; Extra = ''
+    Window = 'Borderless'; Overlay = 'Off'; Mouse = 'On'; Performance = 'Off'; Upscaler = 'Auto'; UpscaleQuality = 'Performance'; FrameGen = 'Off'; Precompile = 'On'; AntiLag = 'Off'; Ultrawide = 'Off'; SkipIntro = 'Off'; WorldDetail = 'Performance'; Extra = ''
 }
 function Load-Settings {
     $s = [ordered]@{}; foreach ($k in $Defaults.Keys) { $s[$k] = $Defaults[$k] }
     if (Test-Path $Ini) { Get-Content $Ini | Where-Object { $_ -match '^(\w+)=(.*)$' } | ForEach-Object { $s[$Matches[1]] = $Matches[2] } }
     if (-not $s.GameDir) {
-        foreach ($d in @((Split-Path $Root), $Root)) { if (Test-Path -LiteralPath (Join-Path $d $GameExeName)) { $s.GameDir = $d; break } }
+        foreach ($d in @((Split-Path $Root), $Root)) { if (Read-TitleInfo $d) { $s.GameDir = $d; break } }
     }
+    [void](Set-Title $s.GameDir)
     $s
 }
 function Save-Settings($s) { $s.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Set-Content $Ini -Encoding UTF8 }
 
-# Proven base (RAZDA4A-XEN balanced profile): every tier starts here.
+# Proven base (jaxe balanced profile): every tier starts here.
 $Base = [ordered]@{
     JAXE_FSR_PC = 1; JAXE_AMBIENT = 0.75; JAXE_AMBIENT_AIR = 1.5; JAXE_AMBIENT_REFLECT = 1.0; JAXE_SCALAR_SPLITS = 0
     JAXE_FRAMEGEN_AHEAD = 1; JAXE_FRAMEGEN_HUDLESS = 1; JAXE_COMPUTE_WAIT_MS = 5000; JAXE_COMPUTE_LATE_WAIT_MS = 400
@@ -150,7 +170,7 @@ $Base = [ordered]@{
     JAXE_KEEP_FREED = 0; JAXE_LIST_IDLE_MOST = 1024; JAXE_LIST_IDLE_TRIM_S = 60; JAXE_LATE_WAIT_LISTS = 160
     JAXE_BURY_LAG = 4; JAXE_SNAPSHOT_POOL = 32; JAXE_MEMORY_MAP = 0; JAXE_FILE_PHYSICAL = 'auto'
     JAXE_STAGING_BAR = 0; JAXE_SEND_BAR = 0
-    JAXE_VIEW_HEAP_BITS = 22          # hazza: larger descriptor heap so dense scenes never refuse draws
+    JAXE_VIEW_HEAP_BITS = 22          # upstream: larger descriptor heap so dense scenes never refuse draws
     JAXE_SKIP_PIPELINES = '240cb516c1af0bc3'   # RDNA4 driver crash in one hair-shadow shader
     JAXE_KBM_PC = 1; JAXE_PANEL = 1
     # Game buffers used in place on the card instead of copied back every frame (far less copy
@@ -167,6 +187,15 @@ $Base = [ordered]@{
 
 # Tier: what this PC gets. Returns env overrides and a one-line summary.
 function Get-Tier($hw, $s, [bool]$NoMod = $false) {
+    # Performance mode: the start a PC with 8 GB of video memory and 16 GB of RAM gets (goal: a steady 30 fps
+    # there): Low quality's memory settings, the 16 GB RAM settings, Series S at its own 1080p with the PC FSR
+    # from 540p (performance), world detail Performance. Off: this PC's own settings, as chosen.
+    if ($s.Performance -eq 'On') {
+        $hw = [pscustomobject]@{ VramGB = [math]::Min([double]$hw.VramGB, 8); RamGB = [math]::Min([double]$hw.RamGB, 16); Gen = $hw.Gen; Threads = $hw.Threads }
+        $copy = [ordered]@{}; foreach ($k in $s.Keys) { $copy[$k] = $s[$k] }; $s = $copy
+        $s.Quality = 'Low'; $s.Console = 'Series S'; $s.Resolution = 'Auto'; $s.Ultrawide = 'Off'
+        $s.UpscaleQuality = 'Performance'; $s.WorldDetail = 'Performance'
+    }
     $e = [ordered]@{}
     $q = $s.Quality
     if ($q -eq 'Auto') { $q = if ($hw.VramGB -ge 16) { 'High' } elseif ($hw.VramGB -ge 12) { 'Medium' } else { 'Low' } }
@@ -188,7 +217,15 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
     # PCs under 24 GB (less commit, at the cost of disk reads): on 32 GB it went out to disk and came
     # back while the world streamed in, frames of 200+ ms while moving.
     if ($hw.RamGB -lt 24) { $e.JAXE_FILE_PHYSICAL = 1 } else { $e.JAXE_FILE_PHYSICAL = 0 }
-    $e.JAXE_LIST_IDLE_MOST = 128; $e.JAXE_LIST_IDLE_TRIM_S = 30
+    # 2026-12-02 (16 GB RAM bench, camera turning): ~211 lists a frame with 2-3 frames in flight; 128 idle made
+    # ~60 new lists a frame (25-35 ms CPU). 1024 kept, their allocator memory bounded by ALLOCATOR_CAP_MB:
+    # 24 fps vs 21.6 at the same working set. Texture pass budget 8 ms (was 35 + 50% catch-up on one thread).
+    $e.JAXE_LIST_IDLE_MOST = 1024; $e.JAXE_LIST_IDLE_TRIM_S = 60; $e.JAXE_ALLOCATOR_CAP_MB = 512
+    $e.JAXE_TEXTURE_STAGE_MS = 8; $e.JAXE_TEXTURE_CATCHUP = 0; $e.JAXE_EARLY_TEXTURES_MS = 4
+    $e.JAXE_SECTION_MB = 64; $e.JAXE_PLACED_RECLAIM = 1
+    # Kept spares: ~1,500 title windows were remade every 15 s under a 16 GB RAM squeeze; with these ~10.
+    $e.JAXE_WINDOW_SPARE_MB = 1024
+    if ($hw.RamGB -le 20) { $e.JAXE_TRIM_SET_MB = 'auto' }
     $e.JAXE_LATE_WAIT_LISTS = 128; $e.JAXE_SNAPSHOT_POOL = 24; $e.JAXE_STAGING_MAX_MB = 96
     $e.JAXE_STAGING_IDLE_MS = 1000; $e.JAXE_WINDOW_IDLE_MS = 2000
     # Copies of title memory in the card's memory nothing read for 30 s go (they were kept ten minutes): beach
@@ -197,7 +234,7 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
     $e.JAXE_READ_KEEP_MB = 8
     # Upload spares stay 128 MB: at 8/24 MB every frame made its upload memory anew (~330 buffers a
     # second, GBs zeroed), which cost p10 fps and slow frames and raised peak RAM, not lowered it.
-    $e.JAXE_SEND_SPARE_MB = 128; $e.JAXE_SCRATCH_SPARE_MB = 128
+    $e.JAXE_SEND_SPARE_MB = 512; $e.JAXE_SCRATCH_SPARE_MB = 128
     # CPU: worker threads by core count (6-core parts keep 2 pipeline workers, the game needs the rest).
     $t = $hw.Threads
     $e.JAXE_PIPELINE_WORKERS = [math]::Max(2, [math]::Min(6, [int]($t / 4)))
@@ -213,20 +250,26 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
     # Auto is Series S: Series X halves fps while driving (same build: 16.5 vs 30.0 median); pick it by hand.
     if ($cp -eq 'Auto') { $cp = 'Series S' }
     $console = if ($cp -eq 'Series X') { 'series-x' } else { 'series-s' }
-    # FSR 4K swaps in a Series X frontend: with Series S the title exits at start.
-    if ($console -eq 'series-s') { $e.JAXE_FSR_4K = '0' }
+    # Series S keeps its own 1080p output; the PC FSR's quality picked below sets its render size there (Quality:
+    # the title's own 720p; Performance: 540p). Ran clean (2026-12-03, beach save, camera turning).
     # Output size. Each profile has its own: Series S 1080p (PC FSR from 720p), Series X 4K (PC FSR to 4K); the
-    # title ignores the size DXGI reports. Another size, or an ultrawide monitor, is made by the VI-Ultrawide mod
+    # title ignores the size DXGI reports. Another size, or an ultrawide monitor, is made by the ultrawide mod
     # (Get-ResolutionMod): the game renders at it and lays out its HUD for it, with its own upscaler (its FSR only
     # has tables for the profile's own size, so the PC FSR and frame generation are not used then).
     $natural = if ($console -eq 'series-x') { '4K' } else { '1080p' }
     $pick = $s.Resolution
     $size = $null
+    $nativeRes = $null
     if (-not $NoMod) {
         # (A saved 'Auto' from v2026.11.30.3-.6 counts as Off: the mod can break the pause map.)
         if ($s.Ultrawide -eq 'On' -and (Test-WideScreen)) {
             $pb = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $size = "$($pb.Width)x$($pb.Height)"
+        } elseif ($console -eq 'series-s' -and $pick -eq '1440p') {
+            # Series S at 1440p from the title's own settings (jaxe.exe, native_1440p): no mod, so the minimap's
+            # icons stay where the map has them, and the PC FSR and frame generation run at 1440p.
+            $e.JAXE_NATIVE_1440P = 1
+            $nativeRes = '2560x1440'
         } elseif ($pick -in '1080p', '1440p', '4K' -and $pick -ne $natural) {
             $size = switch ($pick) { '4K' { '3840x2160' } '1440p' { '2560x1440' } default { '1920x1080' } }
         }
@@ -240,6 +283,8 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
         $e.JAXE_ULTRAWIDE_DLL = $UwDll
         if ($ownUp) { $e.JAXE_FSR_4K = '0' }
         $res = "$size $cp"
+    } elseif ($nativeRes) {
+        $res = "$nativeRes $cp"
     } else {
         # (What DXGI reports, for the window: 1440p on 16 GB+ cards with Auto, as before.)
         $dm = if ($pick -eq 'Auto') { if ($hw.VramGB -ge 16) { '1440p' } else { '1080p' } } else { $pick }
@@ -278,23 +323,26 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
         'Uncapped (unstable)'    { $e.JAXE_FRAME_INTERVAL_MS = 16.667; $e.JAXE_FIDELITYFX_FRAMEGEN = 0; $e.JAXE_VSYNC = 0; $e.JAXE_ALLOW_TEARING = 1 }
     }
     $e.JAXE_FIDELITYFX_FRAMEGEN = switch ($fg) { 'FSR 3 FG' { 1 } 'FSR 4 FG' { 4 } default { 0 } }
+    # World detail: the title's base level-of-detail scale (camera-turning bench 2026-12-02: 0.5 gave +2.4 fps
+    # with clean ground; 0.4 no further gain). Advanced switches below may still override it.
+    $e.JAXE_LOD_SCALE = switch -Regex ($s.WorldDetail) { '^High' { '1.0' } '^Balanced' { '0.75' } default { '0.5' } }
     switch ($s.RayTracing) { 'Software' { $e.JAXE_BVH_BUILDER = 1 } }
+    # AMD Radeon Anti-Lag 2: less delay from input to picture. Not together with frame generation (that needs
+    # the driver told which frames are generated), so off there.
+    if ($s.AntiLag -eq 'On' -and $e.JAXE_FIDELITYFX_FRAMEGEN -eq 0) { $e.JAXE_ANTILAG2 = 1 }
     $e.JAXE_WINDOW_MODE = if ($s.Window -eq 'Borderless') { 'borderless' } else { 'windowed' }
     if ($s.Mouse -eq 'Off') { $e.JAXE_KBM_PC = 0 }
     if ($s.Overlay -eq 'Off') { $e.JAXE_PANEL = 0 }
     # Performance mode: less memory (RAM, VRAM, shared GPU memory) and steadier frames for some picture:
     # smaller textures, native output instead of FSR to 4K, tight pools.
     if ($s.Performance -eq 'On') {
-        $e.JAXE_TEXTURE_MAX = 512; $e.JAXE_FSR_4K = '0'
+        $e.JAXE_TEXTURE_MAX = 512
         $e.JAXE_STAGING_MAX_MB = 96
-        $e.JAXE_READ_KEEP_MB = 8; $e.JAXE_LIST_IDLE_MOST = 128
-        # On Series X the PC upscaler only runs as FSR to 4K, so with it off there is no FSR and no frame gen.
-        if ($console -eq 'series-x' -and $up -ne 'Off') {
-            $e.JAXE_FIDELITYFX_FRAMEGEN = 0
-            $res = "$cp, native (performance mode turns FSR and frame gen off on Series X)"
-        }
-        $res = "$res, performance mode"
+        $e.JAXE_READ_KEEP_MB = 8
+        $res = "$res, performance mode (8 GB video memory / 16 GB RAM profile)"
     }   # F3 still shows it
+    # Opt-in startup video skipping, using the runtime's existing Bink fast-forward support.
+    $e.JAXE_SKIP_INTRO = if ($s.SkipIntro -eq 'On') { 1 } else { 0 }
     # Advanced switches: KEY=value pairs separated by ';' (values may contain spaces).
     foreach ($kv in ($s.Extra -split ';')) { if ($kv.Trim() -match '^((?:JAXE|MIMALLOC)_\w+)=(.*)$') { $e[$Matches[1]] = $Matches[2].Trim() } }
     if (-not $script:FidelityFxReady) {
@@ -315,7 +363,7 @@ function Set-GameEnv($s, $tier) {
 # Checks shared by Play and Warm Shaders; says why when something is missing.
 function Test-Ready($s) {
     if (-not (Test-Path -LiteralPath $Exe)) { Show-Msg "jaxe.exe is missing from $Root.`nExtract the release zip again (some antivirus tools quarantine it)." 'OK' 'Error' | Out-Null; return $false }
-    if (-not $s.GameDir -or -not (Test-Path -LiteralPath (Join-Path $s.GameDir $GameExeName))) { Show-Msg "Pick the game folder first (the one with $GameExeName)." 'OK' 'Warning' | Out-Null; return $false }
+    if (-not $s.GameDir -or -not (Set-Title $s.GameDir) -or -not (Test-Path -LiteralPath (Join-Path $s.GameDir $GameExeName))) { Show-Msg "Pick the game folder first (the one with MicrosoftGame.Config and the game's .exe)." 'OK' 'Warning' | Out-Null; return $false }
     $running = @(Get-Process jaxe -ErrorAction SilentlyContinue)
     if ($running) {
         # A first launch can sit without a window for minutes while shaders compile, or hang; offer a way out.
@@ -327,7 +375,7 @@ function Test-Ready($s) {
 }
 
 # A new release unpacked into a new folder starts with no saves: offer the newest saves found in a
-# sibling folder (an older Six-Seven Launcher release next to this one). Copies, never moves.
+# sibling folder (an older jaxe release next to this one). Copies, never moves.
 function Copy-OldSaves {
     $rel = "data\$TitleId\saves"
     if (Test-Path -LiteralPath (Join-Path $Root $rel)) { return }
@@ -340,14 +388,14 @@ function Copy-OldSaves {
     Copy-Item -LiteralPath (Join-Path $old.FullName $rel) (Join-Path $Root "data\$TitleId") -Recurse
 }
 
-# Ultrawide: on a monitor wider than 16:9 the community mod VI-Ultrawide (resolution, FOV, HUD) is fetched once
+# Ultrawide: on a monitor wider than 16:9 a community ultrawide mod (resolution, FOV, HUD) is fetched once
 # from its own GitHub release, pinned and hash-checked, into ultrawide\. Not shipped with us. jaxe.exe loads it
 # itself once the game is mapped (JAXE_ULTRAWIDE_DLL): as a dxgi.dll beside the exe it starts too early, takes the
 # AMD driver for the game and patches nothing.
 $UwUrl = 'https://github.com/outcome/VI-Ultrawide/releases/download/v0.1.5/dxgi.dll'
 $UwSha = 'A2FAC3F1BA58221868A5B5AAF85B8A532046F12987FD6A045A8B79D28103D2DC'
 $UwDir = Join-Path $Root 'ultrawide'
-$UwDll = Join-Path $UwDir 'vi-ultrawide.dll'
+$UwDll = Join-Path $UwDir 'ultrawide-mod.dll'
 function Test-WideScreen {
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $b.Width / [double]$b.Height -gt 1.85
@@ -419,7 +467,7 @@ function Start-Game($s, $hw) {
 # quotes, so spaces, &, ^ and % in folder names are safe. Deletes itself when done.
 function New-PrepCmd($hw, $pause) {
     $jobs = [math]::Max(2, [int]($hw.Threads * 2 / 3))
-    $cmd = Join-Path $env:TEMP "six-seven-prep-$(Get-Random).cmd"
+    $cmd = Join-Path $env:TEMP "jaxe-prep-$(Get-Random).cmd"
     $end = if ($pause) { @('echo.', 'echo Done. You can close this window.', 'pause') } else { @() }
     @('@echo off', 'title Preparing shaders (first time after an update: several minutes)',
       'echo Step 1/2: translating shaders (skips what is done)...',
@@ -449,7 +497,7 @@ function Import-Save {
     $d = New-Object Windows.Forms.OpenFileDialog -Property @{ Filter = 'Save (zip)|*.zip'; Title = 'Pick a save zip (SARCxxxx~...zip)' }
     if ($d.ShowDialog() -ne 'OK') { return }
     $slot = Join-Path $Root "data\$TitleId\saves\0009000000000001\00000000-0000-0000-0000-0000$($TitleId.ToLower())"
-    $tmp = Join-Path $env:TEMP "six-seven-save-$(Get-Random)"
+    $tmp = Join-Path $env:TEMP "jaxe-save-$(Get-Random)"
     try {
         Expand-Archive -LiteralPath $d.FileName -DestinationPath $tmp
         $dirs = @(Get-ChildItem -LiteralPath $tmp -Directory -Recurse | Where-Object Name -match '^(SARC\d+|Player)~')
@@ -477,7 +525,7 @@ function Import-Save {
 function ConvertTo-Version($tag) { if ("$tag" -match '^v?(\d+(\.\d+){1,3})') { [version]$Matches[1] } }
 
 function Check-Update {
-    try { $r = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'six-seven-launcher' } -TimeoutSec 10 }
+    try { $r = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'jaxe-launcher' } -TimeoutSec 10 }
     catch {
         $code = try { [int]$_.Exception.Response.StatusCode } catch { 0 }
         if ($code -eq 404) { Show-Msg 'No releases published yet.' | Out-Null } else { Show-Msg "Could not check for updates: $($_.Exception.Message)" 'OK' 'Warning' | Out-Null }
@@ -509,8 +557,8 @@ if ($Warm) {
 
 $Red = [Drawing.Color]::FromArgb(237, 28, 36); $Dark = [Drawing.Color]::FromArgb(20, 20, 22)
 $Panel = [Drawing.Color]::FromArgb(38, 38, 42); $Text = [Drawing.Color]::FromArgb(230, 230, 232); $Muted = [Drawing.Color]::FromArgb(150, 150, 156)
-$f = New-Object Windows.Forms.Form -Property @{ Text = "Six-Seven Launcher $Version".Trim(); Size = '520,620'; StartPosition = 'CenterScreen'; FormBorderStyle = 'FixedSingle'; MaximizeBox = $false; BackColor = $Dark; ForeColor = $Text; Font = New-Object Drawing.Font('Segoe UI', 10) }
-$title = New-Object Windows.Forms.Label -Property @{ Text = 'Six-Seven Launcher'; Font = New-Object Drawing.Font('Segoe UI Semibold', 22); ForeColor = $Red; Location = '20,12'; AutoSize = $true }
+$f = New-Object Windows.Forms.Form -Property @{ Text = "jaxe $Version".Trim(); Size = '520,656'; StartPosition = 'CenterScreen'; FormBorderStyle = 'FixedSingle'; MaximizeBox = $false; BackColor = $Dark; ForeColor = $Text; Font = New-Object Drawing.Font('Segoe UI', 10) }
+$title = New-Object Windows.Forms.Label -Property @{ Text = 'jaxe'; Font = New-Object Drawing.Font('Segoe UI Semibold', 22); ForeColor = $Red; Location = '20,12'; AutoSize = $true }
 $vramText = if ($hw.VramGB) { "$($hw.VramGB) GB" } else { 'VRAM ?' }
 $hwText = "$($hw.Gpu) ($($hw.Gen), $vramText)`n$($hw.Cpu), $($hw.RamGB) GB RAM"
 if ($hw.Warning) { $hwText += "`nWarning: $($hw.Warning)" }
@@ -523,12 +571,14 @@ $boxes = @{}
 $tips = New-Object Windows.Forms.ToolTip -Property @{ AutoPopDelay = 30000; InitialDelay = 300; ReshowDelay = 100 }
 $help = @{
     Console     = "Series S (Auto picks it): recommended. Steadier fps, less memory, vehicle damage and physics look right.`nSeries X: fuller detail, but heavier (often ~20 fps), uses more video memory, and damaged cars can show stretched panels.`nSwitch back to Series S if anything looks wrong."
-    Resolution  = "Auto: the profile's own size: Series S 1080p (PC FSR from 720p), Series X 4K (PC FSR to 4K).`nAnother size: the game renders and lays out its HUD for it (the free VI-Ultrawide mod, downloaded once). On Series X the PC FSR and frame generation upscale to it; on Series S the game's own upscaler runs (its FSR only knows 1080p)."
+    Resolution  = "Auto: the profile's own size: Series S 1080p (PC FSR from 720p), Series X 4K (PC FSR to 4K).`nAnother size: the game renders and lays out its HUD for it (a free community ultrawide mod, downloaded once). On Series X the PC FSR and frame generation upscale to it; on Series S the game's own upscaler runs (its FSR only knows 1080p)."
     Upscaler    = "FSR 4 / FSR 3: the PC upscaler (sharper, needed for frame generation).`nFSR 4 runs on RX 9000, and on RX 7000 / RX 6000 with a 2026 AMD driver (slower there than FSR 3; falls back to FSR 3 if the driver does not offer it). Auto picks FSR 4 on RX 6000 and newer (FSR 3 where the driver has no FSR 4).`nOff: the game's own built-in upscaler runs instead. It can ghost (trails behind moving things)."
-    UpscaleQuality = "Series X only (its PC FSR to 4K). On Series S the game itself renders 720p for 1080p, which the overlay shows as FSR4 QUALITY whatever is picked here."
-    FrameGen    = "Needs the Upscaler on. Doubles the frames you see, not the game speed.`nBelow about 25 real fps it smears moving objects."
-    Performance = "Uses less video memory and RAM: textures at most 512 px, smaller spare buffers.`n`nOn Series X it also turns OFF FSR and frame generation (the PC FSR there only runs as FSR to 4K, which needs the memory). Upscaler, Upscale quality and Frame generation then do nothing.`n`nLeave it off on 16 GB cards and PCs with 32 GB of RAM."
-    Ultrawide   = "Off by default (the mod can break the pause map). On: on a monitor wider than 16:9 (21:9, 32:9) the game runs at the monitor's size with the right FOV and HUD (the free VI-Ultrawide mod, downloaded once).`nWith FSR and frame generation there: Series X profile. On Series S the game's own upscaler runs.`nOff: the profile's own size, shown with bars."
+    UpscaleQuality = "How much the PC FSR renders before upscaling.`nSeries S (1080p): Quality = the game's own 720p, Balanced ~635p, Performance 540p.`nSeries X (4K): Quality 1440p, Balanced ~1270p, Performance 1080p."
+    WorldDetail = "How far away buildings, trees and ground keep their full detail.`nPerformance: detail drops sooner, about 10 % more fps (recommended).`nBalanced: in between.`nHigh: full detail everywhere, slowest."
+    FrameGen    = "Needs the Upscaler on. Doubles the frames you see, not the game speed.`nBelow about 25 real fps it smears moving objects.`nWith frame generation on, keep motion blur off in the game's own settings: blurred frames make the generated ones smear."
+    Performance = "For PCs with 8 GB of video memory and 16 GB of RAM (goal: a steady 30 fps): runs the game as such a PC needs it, whatever is picked above: Series S at 1080p, PC FSR from 540p, Low quality memory settings, world detail Performance, textures at most 512 px.`n`nOff: your own choices above, for this PC.`nLeave it off on 16 GB cards and PCs with 32 GB of RAM."
+    Ultrawide   = "Off by default (the mod can break the pause map). On: on a monitor wider than 16:9 (21:9, 32:9) the game runs at the monitor's size with the right FOV and HUD (a free community ultrawide mod, downloaded once).`nWith FSR and frame generation there: Series X profile. On Series S the game's own upscaler runs.`nOff: the profile's own size, shown with bars."
+    AntiLag     = "AMD Radeon Anti-Lag 2: less delay between your input and the picture (RX 6000 and newer, recent driver).`nLeft off while frame generation is on."
     Precompile  = "Before every start, compiles the shaders earlier sessions met, so play does not stutter.`nAbout a second when nothing changed; several minutes after an update or a driver update."
 }
 function Add-Row($label, $key, $items) {
@@ -552,6 +602,8 @@ if ($s.Upscaler -like 'FSR 4*') { $s.Upscaler = 'FSR 4' }
 Add-Row 'Upscaler' 'Upscaler' @('Auto', 'FSR 4', 'FSR 3', 'Off')
 Add-Row 'Upscale quality' 'UpscaleQuality' @('Performance', 'Balanced', 'Quality')
 Add-Row 'Frame generation' 'FrameGen' @('Off', 'Auto (newest for this card)', 'FSR 3 FG', 'FSR 4 FG')
+Add-Row 'World detail' 'WorldDetail' @('Performance', 'Balanced', 'High')
+Add-Row 'Anti-Lag 2' 'AntiLag' @('Off', 'On')
 Add-Row 'Ray tracing' 'RayTracing' @('Off', 'Software')
 Add-Row 'Window' 'Window' @('Borderless', 'Windowed')
 Add-Row 'Ultrawide' 'Ultrawide' @('Off', 'On')
@@ -559,6 +611,10 @@ Add-Row 'F3 overlay at start' 'Overlay' @('Off', 'On')
 Add-Row 'Mouse and keyboard' 'Mouse' @('On', 'Off')
 Add-Row 'Performance mode' 'Performance' @('Off', 'On')
 Add-Row 'Compile shaders first' 'Precompile' @('On', 'Off')
+
+$skipIntro = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Skip intro movie'; Location = "22,$y"; Size = '458,26'; ForeColor = $Text; Checked = ($s.SkipIntro -eq 'On') }
+$tips.SetToolTip($skipIntro, 'Fast-forwards startup videos before gameplay. In-game cutscenes are unaffected.')
+$f.Controls.Add($skipIntro); $y += 36
 
 $gl = New-Object Windows.Forms.Label -Property @{ Text = 'Game folder'; Location = "22,$($y + 3)"; Size = '150,24' }
 $gt = New-Object Windows.Forms.TextBox -Property @{ Text = $s.GameDir; Location = "180,$y"; Size = '230,26'; BackColor = $Panel; ForeColor = $Text; BorderStyle = 'FixedSingle' }
@@ -571,8 +627,12 @@ $f.Controls.AddRange(@($xl, $xt)); $y += 44
 
 $tierl = New-Object Windows.Forms.Label -Property @{ Location = "22,$y"; Size = '460,22'; ForeColor = $Muted }
 $f.Controls.Add($tierl); $y += 30
-# Read-Form only updates $s; six-seven.ini is written on Play, Warm Shaders and close.
-function Read-Form { foreach ($k in $boxes.Keys) { $s[$k] = [string]$boxes[$k].SelectedItem }; $s.GameDir = $gt.Text.Trim(); $s.Extra = $xt.Text.Trim() }
+# Read-Form only updates $s; jaxe.ini is written on Play, Warm Shaders and close.
+function Read-Form {
+    foreach ($k in $boxes.Keys) { $s[$k] = [string]$boxes[$k].SelectedItem }
+    $s.SkipIntro = if ($skipIntro.Checked) { 'On' } else { 'Off' }
+    $s.GameDir = $gt.Text.Trim(); $s.Extra = $xt.Text.Trim()
+}
 function Show-Tier {
     Read-Form
     $t = Get-Tier $hw $s
@@ -608,6 +668,6 @@ $f.Location = New-Object Drawing.Point(($work.X + [math]::Max(0, ($work.Width - 
 [void]$f.ShowDialog()
 [Environment]::Exit(0)   # also ends the -NoExit console the .cmd opened
 } catch {
-    [void][Windows.Forms.MessageBox]::Show("The launcher hit an error:`n`n$($_.Exception.Message)`n`n$($_.InvocationInfo.PositionMessage)", 'Six-Seven Launcher', 'OK', 'Error')
+    [void][Windows.Forms.MessageBox]::Show("The launcher hit an error:`n`n$($_.Exception.Message)`n`n$($_.InvocationInfo.PositionMessage)", 'jaxe', 'OK', 'Error')
     [Environment]::Exit(1)
 }

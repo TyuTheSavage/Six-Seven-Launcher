@@ -9,4 +9,4 @@ crates\jaxe-core\src\config.rs:
 crates\jaxe-core\src\logging.rs:
 crates\jaxe-core\src\policy.rs:
 
-# env-dep:CARGO_MANIFEST_DIR=C:\\Users\\Tyu\\Documents\\Git\\Six-Seven-Launcher\\jaxe@a60ac13\\crates\\jaxe-core
+# env-dep:CARGO_MANIFEST_DIR=C:\\Users\\Tyu\\Documents\\Git\\Six-Seven-Launcher\\jaxe-amd@0902398\\crates\\jaxe-core
