@@ -29,20 +29,27 @@
 - NVIDIA: same path as original launcher (cant name it), and the build files are at ```%localappdata%\Six-Seven Launcher\NVIDIA\```
 - NVIDIA Jaxe: ```%localappdata%\Six-Seven Launcher\NVIDIA\``` (here are cache, data, dlss)
 
-## Performance
-### Jaxe-AMD
-#### 7600X, 32GiB RAM, 7800XT 16 GiB
-##### SeriesX, 4K, FSR Quality, FG3, RT off
-- 20-40 FPS
-##### SeriesS, 1080p, FSR Performance, FG3, RT off
-- 60-70 FPS !!!
-### Jaxe-NVIDIA
-#### Not yet benchmarked
-### Foxhound
-#### 7600X, 16GiB RAM, 4060Ti 8GB
-##### SeriesS, 1080p, DLSS Performance, FG On, RT off
-- 20-30 FPS
-- Not fully stable
+## Performance Benchmarks
+
+### 🔴 Jaxe-AMD
+**System:** Ryzen 5 7600X · 32 GiB RAM · RX 7800 XT 16 GiB VRAM
+
+| Configuration | Performance |
+|---|---:|
+| Series X · 4K · FSR Quality · FG3 · RT Off | **20–40 FPS** |
+| Series S · 1080p · FSR Performance · FG3 · RT Off | **60–70 FPS** |
+
+### 🟢 Jaxe-NVIDIA
+**Status:** Not yet benchmarked.
+
+### 🔵 Foxhound
+**System:** Ryzen 5 7600X · 16 GiB RAM · RTX 4060 Ti 8 GiB VRAM
+
+| Configuration | Performance |
+|---|---:|
+| Series S · 1080p · DLSS Performance · FG On · RT Off | **20–30 FPS** |
+
+⚠️ Performance is not fully stable.
 
 ## Known Issues
 - Poor performance randomly.
