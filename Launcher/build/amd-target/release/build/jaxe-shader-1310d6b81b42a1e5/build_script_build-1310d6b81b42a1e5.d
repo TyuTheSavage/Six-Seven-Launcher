@@ -4,4 +4,4 @@ C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\build\amd-target\release\
 
 crates\jaxe-shader\build.rs:
 
-# env-dep:CARGO_MANIFEST_DIR=C:\\Users\\Tyu\\Documents\\Git\\Six-Seven-Launcher\\jaxe@a60ac13\\crates\\jaxe-shader
+# env-dep:CARGO_MANIFEST_DIR=C:\\Users\\Tyu\\Documents\\Git\\Six-Seven-Launcher\\jaxe-amd@0902398\\crates\\jaxe-shader

@@ -34,7 +34,7 @@ internal static class Program
         }
     }
 
-    private static void LaunchNvidia()
+    private static void LaunchFoxhound()
     {
         string folder = Path.Combine(AppRoot, "NVIDIA");
         Extract("SixSeven.NVIDIA.Foxhound.exe", "NVIDIA\\Foxhound.exe");
@@ -48,20 +48,34 @@ internal static class Program
         });
     }
 
+    private static void LaunchJaxeNvidia()
+    {
+        string folder = Path.Combine(AppRoot, "JAXE-NVIDIA");
+        Extract("SixSeven.JAXENVIDIA.package.zip", "JAXE-NVIDIA\\package.zip");
+        Extract("SixSeven.JAXENVIDIA.revision.txt", "JAXE-NVIDIA\\revision.txt");
+        Extract("SixSeven.JAXENVIDIA.bootstrap.ps1", "JAXE-NVIDIA\\bootstrap.ps1");
+        StartPowerShell(folder, "bootstrap.ps1");
+    }
+
     private static void LaunchAmd()
     {
         string folder = Path.Combine(AppRoot, "AMD");
-        Extract("SixSeven.AMD.jaxe.exe", "AMD\\jaxe.exe");
-        Extract("SixSeven.AMD.JAXE.ps1", "AMD\\JAXE.ps1");
-        Extract("SixSeven.AMD.LICENSE.txt", "AMD\\LICENSE.txt");
-        Extract("SixSeven.AMD.FSR-LICENSE.md", "AMD\\fidelityfx-sdk-v2.4.0\\LICENSE.md");
+        Extract("SixSeven.JAXEAMD.jaxe.exe", "AMD\\jaxe.exe");
+        Extract("SixSeven.JAXEAMD.JAXE.ps1", "AMD\\JAXE.ps1");
+        Extract("SixSeven.JAXEAMD.LICENSE.txt", "AMD\\LICENSE.txt");
+        Extract("SixSeven.JAXEAMD.FSR-LICENSE.md", "AMD\\fidelityfx-sdk-v2.4.0\\LICENSE.md");
+        StartPowerShell(folder, "JAXE.ps1");
+    }
+
+    private static void StartPowerShell(string folder, string script)
+    {
         string powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
             "WindowsPowerShell\\v1.0\\powershell.exe");
         Process.Start(new ProcessStartInfo
         {
             FileName = powershell,
             Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File \"" +
-                Path.Combine(folder, "JAXE.ps1") + "\"",
+                Path.Combine(folder, script) + "\"",
             WorkingDirectory = folder,
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -78,7 +92,7 @@ internal static class Program
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new System.Drawing.Size(440, 250);
+            ClientSize = new System.Drawing.Size(440, 304);
             BackColor = System.Drawing.Color.FromArgb(25, 27, 31);
             ForeColor = System.Drawing.Color.White;
             Font = new System.Drawing.Font("Segoe UI", 10F);
@@ -104,16 +118,19 @@ internal static class Program
                 ForeColor = System.Drawing.Color.FromArgb(150, 150, 156),
                 Location = new System.Drawing.Point(31, 96)
             };
-            var nvidia = MakeButton("NVIDIA  ·  Foxhound", 31, 122);
-            var amd = MakeButton("AMD  ·  JAXE", 31, 174);
-            nvidia.Click += delegate { StartSelected(LaunchNvidia); };
-            amd.Click += delegate { StartSelected(LaunchAmd); };
+            var foxhound = MakeButton("NVIDIA  ·  Foxhound", 31, 122);
+            var jaxeNvidia = MakeButton("NVIDIA  ·  JAXE", 31, 174);
+            var jaxeAmd = MakeButton("AMD  ·  JAXE", 31, 226);
+            foxhound.Click += delegate { StartSelected(LaunchFoxhound); };
+            jaxeNvidia.Click += delegate { StartSelected(LaunchJaxeNvidia); };
+            jaxeAmd.Click += delegate { StartSelected(LaunchAmd); };
             Controls.Add(heading);
             Controls.Add(prompt);
             Controls.Add(copyright);
-            Controls.Add(nvidia);
-            Controls.Add(amd);
-            AcceptButton = nvidia;
+            Controls.Add(foxhound);
+            Controls.Add(jaxeNvidia);
+            Controls.Add(jaxeAmd);
+            AcceptButton = foxhound;
         }
 
         private Button MakeButton(string text, int x, int y)
