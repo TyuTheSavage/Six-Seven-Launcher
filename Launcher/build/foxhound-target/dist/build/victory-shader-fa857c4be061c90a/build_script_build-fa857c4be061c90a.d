@@ -4,4 +4,4 @@ C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\build\foxhound-target\dis
 
 crates\victory-shader\build.rs:
 
-# env-dep:CARGO_MANIFEST_DIR=C:\\Users\\Tyu\\Documents\\Git\\Six-Seven-Launcher\\foxhound@7dbcdcb\\crates\\victory-shader
+# env-dep:CARGO_MANIFEST_DIR=C:\\Users\\Tyu\\Documents\\Git\\Six-Seven-Launcher\\foxhound@5e44415\\crates\\victory-shader

@@ -64,6 +64,9 @@ internal static class Program
         Extract("SixSeven.JAXEAMD.JAXE.ps1", "AMD\\JAXE.ps1");
         Extract("SixSeven.JAXEAMD.LICENSE.txt", "AMD\\LICENSE.txt");
         Extract("SixSeven.JAXEAMD.FSR-LICENSE.md", "AMD\\fidelityfx-sdk-v2.4.0\\LICENSE.md");
+        Extract("SixSeven.JAXEAMD.D3D12Core.dll", "AMD\\D3D12\\D3D12Core.dll");
+        Extract("SixSeven.JAXEAMD.d3d12SDKLayers.dll", "AMD\\D3D12\\d3d12SDKLayers.dll");
+        Extract("SixSeven.JAXEAMD.D3D12.LICENSE.txt", "AMD\\D3D12\\LICENSE.txt");
         StartPowerShell(folder, "JAXE.ps1");
     }
 
