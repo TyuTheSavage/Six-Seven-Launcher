@@ -27,7 +27,7 @@
 - Release 3.10 changes how the saves are being processed once again (sorry).
 - AMD: ```%localappdata%\Six-Seven Launcher\AMD\``` (here are cache, data, fidelity-fx)
 - NVIDIA: same path as original launcher (cant name it), and the build files are at ```%localappdata%\Six-Seven Launcher\NVIDIA\```
-- NVIDIA Jaxe: ```%localappdata%\Six-Seven Launcher\NVIDIA\``` (here are cache, data, dlss)
+- NVIDIA Jaxe: ```%localappdata%\jaxe\``` (here are cache, data)
 
 ## Performance Benchmarks
 
