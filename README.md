@@ -40,7 +40,19 @@
 | Series S · 1080p · FSR Performance · FG3 · RT Off | **60–70 FPS** |
 
 ### 🟢 Jaxe-NVIDIA
-**Status:** Not yet benchmarked.
+**System:** Ryzen 5 7600X · 16 GiB RAM · RTX 4060 Ti 8 GiB VRAM
+
+| Configuration | Performance |
+|---|---:|
+| Series S · 1080p · DLSS Performance · FG On · RT Off | **RUNS BAD** |
+
+
+**System:** Ryzen 5 3600XT · 16 GiB RAM · RTX 2060 6GiB VRAM
+| Series S · 1080p · DLSS Performance · FG N/A · RT Off | **10-20 FPS** |
+
+| Configuration | Performance |
+|---|---:|
+| Series S · 1080p · DLSS Performance · FG On · RT Off | **RUNS BAD** |
 
 ### 🔵 Foxhound
 **System:** Ryzen 5 7600X · 16 GiB RAM · RTX 4060 Ti 8 GiB VRAM
@@ -48,6 +60,10 @@
 | Configuration | Performance |
 |---|---:|
 | Series S · 1080p · DLSS Performance · FG On · RT Off | **20–30 FPS** |
+
+
+**System:** Ryzen 5 3600XT · 16 GiB RAM · RTX 2060 6GiB VRAM
+| Series S · 1080p · DLSS Performance · FG N/A · RT Off | **Crash boot** |
 
 ⚠️ Performance is not fully stable.
 
