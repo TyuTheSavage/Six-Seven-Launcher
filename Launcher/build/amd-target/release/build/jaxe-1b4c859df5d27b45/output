@@ -1,3 +1,5 @@
 cargo::rustc-check-cfg=cfg(agility_runtime)
-cargo::rerun-if-env-changed=JAXE_ALLOW_INBOX_D3D12
-cargo::rerun-if-changed=build.rs
+cargo::rerun-if-changed=C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\build\amd-target\release\D3D12\D3D12Core.dll
+cargo::rustc-cfg=agility_runtime
+cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA
+cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA

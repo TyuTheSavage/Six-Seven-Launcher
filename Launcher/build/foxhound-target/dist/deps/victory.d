@@ -16,3 +16,4 @@ apps\victory\src\warm.rs:
 apps\victory\src\../../../scripts/get-d3d12.ps1:
 
 # env-dep:CARGO_PKG_VERSION=0.8.3
+# env-dep:VICTORY_COMMIT=064a7362e69c

@@ -15,21 +15,7 @@ $jaxeNvidiaOut = Join-Path $payload 'jaxe-nvidia'
 $nvidiaOut = Join-Path $payload 'nvidia'
 New-Item -ItemType Directory -Force $buildDir, $amdOut, $jaxeNvidiaOut, $nvidiaOut | Out-Null
 
-$env:CARGO_TARGET_DIR = Join-Path $buildDir 'amd-target'
-Push-Location $amdRepo
-try {
-    # This launcher build stays offline and leaves the source checkout untouched. JAXE explicitly
-    # allows the Windows 11 in-box D3D12 runtime when its optional Agility package is not staged.
-    $env:JAXE_ALLOW_INBOX_D3D12 = '1'
-    cargo build --offline --release --locked -p jaxe
-    if ($LASTEXITCODE -ne 0) { throw 'AMD runtime build failed.' }
-}
-finally { Remove-Item Env:JAXE_ALLOW_INBOX_D3D12 -ErrorAction SilentlyContinue; Pop-Location }
-
-$env:CARGO_TARGET_DIR = Join-Path $buildDir 'jaxe-nvidia-target'
-$nvidiaSdkWorkspace = Join-Path $buildDir 'jaxe-nvidia-sdk-workspace'
-$nvidiaDlssSdk = Join-Path $nvidiaSdkWorkspace 'nvidia-sdk\DLSS'
-function Get-NvidiaBuildFile([string]$Url, [string]$Path) {
+function Get-LauncherBuildFile([string]$Url, [string]$Path) {
     if (Test-Path -LiteralPath $Path) { return }
     New-Item -ItemType Directory -Force (Split-Path $Path) | Out-Null
     $part = "$Path.part"
@@ -47,11 +33,70 @@ function Get-NvidiaBuildFile([string]$Url, [string]$Path) {
     }
     Move-Item -LiteralPath $part -Destination $Path -Force
 }
+
+$agilityVersion = '1.620.2'
+$agilityTarget = Join-Path $buildDir 'agility'
+$agilityPackage = Join-Path $agilityTarget "microsoft.direct3d.d3d12.$agilityVersion.nupkg"
+$agilityUrl = "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/$agilityVersion/microsoft.direct3d.d3d12.$agilityVersion.nupkg"
+Get-LauncherBuildFile $agilityUrl $agilityPackage
+$agilitySha512 = (Get-FileHash -LiteralPath $agilityPackage -Algorithm SHA512).Hash.ToLowerInvariant()
+$expectedAgilitySha512 = 'd683ff7f5726906c3f43d299f6cdd4b1cad22f8329ccd27b3492d0a1413d9904102b8d543419bec3b3545c86bf49f6a500ebf42d95c999aa0969e5d693032735'
+if ($agilitySha512 -ne $expectedAgilitySha512) { throw "D3D12 Agility SDK SHA-512 mismatch: $agilitySha512" }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$amdTarget = Join-Path $buildDir 'amd-target'
+$amdAgilityDir = Join-Path $amdTarget 'release\D3D12'
+New-Item -ItemType Directory -Force $amdAgilityDir | Out-Null
+$agilityZip = [IO.Compression.ZipFile]::OpenRead($agilityPackage)
+try {
+    foreach ($entryName in @('build/native/bin/x64/D3D12Core.dll', 'build/native/bin/x64/d3d12SDKLayers.dll')) {
+        $entry = $agilityZip.GetEntry($entryName)
+        if (-not $entry) { throw "D3D12 Agility package is missing $entryName." }
+        $destination = Join-Path $amdAgilityDir (Split-Path $entryName -Leaf)
+        $input = $entry.Open()
+        try {
+            $output = [IO.File]::Open($destination, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
+            try { $input.CopyTo($output) } finally { $output.Dispose() }
+        } finally { $input.Dispose() }
+    }
+    $licenseEntry = $agilityZip.Entries | Where-Object { $_.FullName -match '(^|/)(LICENSE|LICENSE\.TXT|THIRD-PARTY-NOTICES\.TXT)$' } | Select-Object -First 1
+    if ($licenseEntry) {
+        $input = $licenseEntry.Open()
+        try {
+            $output = [IO.File]::Open((Join-Path $amdAgilityDir 'LICENSE.txt'), [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
+            try { $input.CopyTo($output) } finally { $output.Dispose() }
+        } finally { $input.Dispose() }
+    }
+} finally { $agilityZip.Dispose() }
+if (-not (Test-Path -LiteralPath (Join-Path $amdAgilityDir 'D3D12Core.dll'))) { throw 'D3D12Core.dll did not stage for the AMD JAXE build.' }
+
+$env:CARGO_TARGET_DIR = $amdTarget
+Push-Location $amdRepo
+try {
+    # Force the launcher-owned runtime to be linked against the staged Agility D3D12Core.
+    $hasAgilityBuild = $false
+    $buildOutputDir = Join-Path $amdTarget 'release\build'
+    if (Test-Path -LiteralPath $buildOutputDir) {
+        foreach ($outputFile in Get-ChildItem -LiteralPath $buildOutputDir -Directory -Filter 'jaxe-*' | ForEach-Object { Join-Path $_.FullName 'output' } | Where-Object { Test-Path -LiteralPath $_ }) {
+            if ((Get-Content -LiteralPath $outputFile -Raw) -match 'rustc-cfg=agility_runtime') { $hasAgilityBuild = $true; break }
+        }
+    }
+    if (-not $hasAgilityBuild) {
+        cargo clean --release -p jaxe
+        if ($LASTEXITCODE -ne 0) { throw 'Could not clear the old AMD JAXE binary before enabling Agility.' }
+    }
+    cargo build --offline --release --locked -p jaxe
+    if ($LASTEXITCODE -ne 0) { throw 'AMD runtime build failed.' }
+}
+finally { Pop-Location }
+
+$env:CARGO_TARGET_DIR = Join-Path $buildDir 'jaxe-nvidia-target'
+$nvidiaSdkWorkspace = Join-Path $buildDir 'jaxe-nvidia-sdk-workspace'
+$nvidiaDlssSdk = Join-Path $nvidiaSdkWorkspace 'nvidia-sdk\DLSS'
 $dlssTag = 'v310.9.16'
 $dlssRaw = "https://raw.githubusercontent.com/NVIDIA/DLSS/$dlssTag"
-Get-NvidiaBuildFile "$dlssRaw/LICENSE.txt" (Join-Path $nvidiaDlssSdk 'LICENSE.txt')
-Get-NvidiaBuildFile "$dlssRaw/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib" (Join-Path $nvidiaDlssSdk 'lib\Windows_x86_64\x64\nvsdk_ngx_d.lib')
-Get-NvidiaBuildFile "$dlssRaw/lib/Windows_x86_64/rel/nvngx_dlss.dll" (Join-Path $nvidiaDlssSdk 'lib\Windows_x86_64\rel\nvngx_dlss.dll')
+Get-LauncherBuildFile "$dlssRaw/LICENSE.txt" (Join-Path $nvidiaDlssSdk 'LICENSE.txt')
+Get-LauncherBuildFile "$dlssRaw/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib" (Join-Path $nvidiaDlssSdk 'lib\Windows_x86_64\x64\nvsdk_ngx_d.lib')
+Get-LauncherBuildFile "$dlssRaw/lib/Windows_x86_64/rel/nvngx_dlss.dll" (Join-Path $nvidiaDlssSdk 'lib\Windows_x86_64\rel\nvngx_dlss.dll')
 $env:JAXE_DLSS_SDK = $nvidiaDlssSdk
 Push-Location $jaxeNvidiaRepo
 try { cargo build --offline --locked --profile diag -p jaxe --features diagnostics,dlss,mimalloc; if ($LASTEXITCODE -ne 0) { throw 'JAXE NVIDIA runtime build with DLSS failed.' } }
@@ -76,6 +121,13 @@ Copy-Item (Join-Path $buildDir 'amd-target\release\jaxe.exe') (Join-Path $amdOut
 Copy-Item (Join-Path $PSScriptRoot 'JAXE.AMD.ps1') (Join-Path $amdOut 'JAXE.ps1') -Force
 Copy-Item (Join-Path $amdRepo 'LICENSE') (Join-Path $amdOut 'LICENSE.txt') -Force
 Copy-Item (Join-Path $PSScriptRoot 'AMD-FidelityFX-SDK-LICENSE.md') (Join-Path $amdOut 'FSR-LICENSE.md') -Force
+$amdRuntimeOut = Join-Path $amdOut 'D3D12'
+New-Item -ItemType Directory -Force $amdRuntimeOut | Out-Null
+Copy-Item (Join-Path $amdAgilityDir 'D3D12Core.dll') (Join-Path $amdRuntimeOut 'D3D12Core.dll') -Force
+Copy-Item (Join-Path $amdAgilityDir 'd3d12SDKLayers.dll') (Join-Path $amdRuntimeOut 'd3d12SDKLayers.dll') -Force
+if (Test-Path -LiteralPath (Join-Path $amdAgilityDir 'LICENSE.txt')) {
+    Copy-Item (Join-Path $amdAgilityDir 'LICENSE.txt') (Join-Path $amdRuntimeOut 'LICENSE.txt') -Force
+}
 
 $nvidiaDiag = Join-Path $buildDir 'jaxe-nvidia-target\diag'
 Copy-Item (Join-Path $nvidiaDiag 'jaxe.exe') (Join-Path $jaxeNvidiaOut 'jaxe.exe') -Force
@@ -149,6 +201,9 @@ try {
         ("-resource:" + (Join-Path $amdOut 'JAXE.ps1') + ',SixSeven.JAXEAMD.JAXE.ps1') `
         ("-resource:" + (Join-Path $amdOut 'LICENSE.txt') + ',SixSeven.JAXEAMD.LICENSE.txt') `
         ("-resource:" + (Join-Path $amdOut 'FSR-LICENSE.md') + ',SixSeven.JAXEAMD.FSR-LICENSE.md') `
+        ("-resource:" + (Join-Path $amdRuntimeOut 'D3D12Core.dll') + ',SixSeven.JAXEAMD.D3D12Core.dll') `
+        ("-resource:" + (Join-Path $amdRuntimeOut 'd3d12SDKLayers.dll') + ',SixSeven.JAXEAMD.d3d12SDKLayers.dll') `
+        ("-resource:" + (Join-Path $amdRuntimeOut 'LICENSE.txt') + ',SixSeven.JAXEAMD.D3D12.LICENSE.txt') `
         $chooser
     if ($LASTEXITCODE -ne 0) { throw 'Combined launcher compilation failed.' }
 } finally { Remove-Item -LiteralPath $chooser -Force -ErrorAction SilentlyContinue }
