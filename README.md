@@ -39,6 +39,13 @@
 | Series X · 4K · FSR Quality · FG3 · RT Off | **20–40 FPS** |
 | Series S · 1080p · FSR Performance · FG3 · RT Off | **60–70 FPS** |
 
+**System:** Ryzen 7 9800X3D · 64 GiB RAM · RX 7900 XTX 24 GiB VRAM
+| Configuration | Performance |
+|---|---:|
+| Series X · 4K · FSR Quality · FG3 · RT Off | **40-56 FPS** |
+| Series S · 1080p · FSR Performance · FG3 · RT Off | **60-86 FPS** |
+
+
 ### 🟢 Jaxe-NVIDIA
 **System:** Ryzen 5 7600X · 16 GiB RAM · RTX 4060 Ti 8 GiB VRAM
 
