@@ -1,4 +1,8 @@
 $ErrorActionPreference = 'Stop'
+# Change this value for the next release. File and assembly versions become <version>.0.0.
+$LauncherVersion = '3.22'
+if ($LauncherVersion -notmatch '^\d+\.\d+$') { throw "LauncherVersion must use major.minor format (for example 3.22); got '$LauncherVersion'." }
+$LauncherVersion4 = "$LauncherVersion.0.0"
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $buildDir = Join-Path $PSScriptRoot 'build'
 $payload = Join-Path $buildDir 'payload'
@@ -187,6 +191,9 @@ Copy-Item (Join-Path $PSScriptRoot 'JAXE.NVIDIA.bootstrap.ps1') (Join-Path $jaxe
 
 $chooser = Join-Path $PSScriptRoot 'SixSevenLauncher.cs'
 Copy-Item (Join-Path $PSScriptRoot 'Program.cs') $chooser -Force
+$chooserSource = [IO.File]::ReadAllText($chooser)
+$chooserSource = $chooserSource.Replace('__LAUNCHER_VERSION4__', $LauncherVersion4).Replace('__LAUNCHER_VERSION__', $LauncherVersion)
+[IO.File]::WriteAllText($chooser, $chooserSource, [Text.UTF8Encoding]::new($false))
 try {
     $exe = Join-Path $PSScriptRoot 'Six-Seven Launcher.exe'
     & $csc -nologo -target:winexe -platform:x64 -optimize+ ("-out:" + $exe) ("-win32icon:" + (Join-Path $PSScriptRoot 'icon.ico')) `

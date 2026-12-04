@@ -7,6 +7,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Six-Seven Launcher")]
 [assembly: AssemblyProduct("Six-Seven Launcher")]
 [assembly: AssemblyDescription("GPU-selecting game launcher")]
+[assembly: AssemblyVersion("__LAUNCHER_VERSION4__")]
+[assembly: AssemblyFileVersion("__LAUNCHER_VERSION4__")]
+[assembly: AssemblyInformationalVersion("__LAUNCHER_VERSION__")]
 
 internal static class Program
 {
