@@ -48,11 +48,10 @@
 
 
 **System:** Ryzen 5 3600XT · 16 GiB RAM · RTX 2060 6GiB VRAM
-| Series S · 1080p · DLSS Performance · FG N/A · RT Off | **10-20 FPS** |
 
 | Configuration | Performance |
 |---|---:|
-| Series S · 1080p · DLSS Performance · FG On · RT Off | **RUNS BAD** |
+| Series S · 1080p · DLSS Performance · FG On · RT Off | **10-20 FPS** |
 
 ### 🔵 Foxhound
 **System:** Ryzen 5 7600X · 16 GiB RAM · RTX 4060 Ti 8 GiB VRAM
@@ -63,6 +62,8 @@
 
 
 **System:** Ryzen 5 3600XT · 16 GiB RAM · RTX 2060 6GiB VRAM
+| Configuration | Performance |
+|---|---:|
 | Series S · 1080p · DLSS Performance · FG N/A · RT Off | **Crash boot** |
 
 ⚠️ Performance is not fully stable.
