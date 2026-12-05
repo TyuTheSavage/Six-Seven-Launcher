@@ -1,0 +1,23 @@
+C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\build\larp-target\release\deps\larp.d: apps\larp\src\main.rs apps\larp\src\advisor.rs apps\larp\src\agility.rs apps\larp\src\census.rs apps\larp\src\copyback.rs apps\larp\src\heap_events.rs apps\larp\src\hooks.rs apps\larp\src\inspect.rs apps\larp\src\mips.rs apps\larp\src\mods.rs apps\larp\src\nvprofile.rs apps\larp\src\pieces.rs apps\larp\src\run.rs apps\larp\src\shader.rs apps\larp\src\subrender.rs apps\larp\src\translate.rs apps\larp\src\ziplogs.rs
+
+C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\build\larp-target\release\deps\larp.exe: apps\larp\src\main.rs apps\larp\src\advisor.rs apps\larp\src\agility.rs apps\larp\src\census.rs apps\larp\src\copyback.rs apps\larp\src\heap_events.rs apps\larp\src\hooks.rs apps\larp\src\inspect.rs apps\larp\src\mips.rs apps\larp\src\mods.rs apps\larp\src\nvprofile.rs apps\larp\src\pieces.rs apps\larp\src\run.rs apps\larp\src\shader.rs apps\larp\src\subrender.rs apps\larp\src\translate.rs apps\larp\src\ziplogs.rs
+
+apps\larp\src\main.rs:
+apps\larp\src\advisor.rs:
+apps\larp\src\agility.rs:
+apps\larp\src\census.rs:
+apps\larp\src\copyback.rs:
+apps\larp\src\heap_events.rs:
+apps\larp\src\hooks.rs:
+apps\larp\src\inspect.rs:
+apps\larp\src\mips.rs:
+apps\larp\src\mods.rs:
+apps\larp\src\nvprofile.rs:
+apps\larp\src\pieces.rs:
+apps\larp\src\run.rs:
+apps\larp\src\shader.rs:
+apps\larp\src\subrender.rs:
+apps\larp\src\translate.rs:
+apps\larp\src\ziplogs.rs:
+
+# env-dep:CARGO_PKG_VERSION=0.1.0

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Windows.Forms;
 
@@ -14,8 +15,8 @@ using System.Windows.Forms;
 internal static class Program
 {
     private static readonly string AppRoot = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Six-Seven Launcher");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Six-Seven Launcher");
+    private static readonly string BuildVersion = "__LAUNCHER_VERSION__";
 
     [STAThread]
     private static void Main()
@@ -25,68 +26,119 @@ internal static class Program
         Application.Run(new ChoiceWindow());
     }
 
-    private static void Extract(string resourceName, string relativePath)
+    private static void EnsurePayload()
     {
-        string destination = Path.Combine(AppRoot, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(destination));
-        using (Stream input = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
+        Directory.CreateDirectory(AppRoot);
+        string marker = Path.Combine(AppRoot, "launcher-payload-version.txt");
+        if (File.Exists(marker) && File.ReadAllText(marker).Trim() == BuildVersion) return;
+
+        using (Stream input = Assembly.GetExecutingAssembly().GetManifestResourceStream("SixSeven.Payload.zip"))
         {
-            if (input == null) throw new InvalidOperationException("The embedded launcher payload is missing: " + resourceName);
-            using (FileStream output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None))
-                input.CopyTo(output);
+            if (input == null) throw new InvalidOperationException("The embedded launcher payload is missing.");
+            using (var archive = new ZipArchive(input, ZipArchiveMode.Read))
+            {
+                string root = Path.GetFullPath(AppRoot) + Path.DirectorySeparatorChar;
+                foreach (ZipArchiveEntry entry in archive.Entries)
+                {
+                    string destination = Path.GetFullPath(Path.Combine(AppRoot, entry.FullName));
+                    if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("The embedded payload contains an unsafe path.");
+                    if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
+                    {
+                        Directory.CreateDirectory(destination);
+                        continue;
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                    using (Stream source = entry.Open())
+                    using (FileStream output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None))
+                        source.CopyTo(output);
+                }
+            }
         }
+        Directory.CreateDirectory(Path.Combine(AppRoot, "LARP", "shader-replace"));
+        Directory.CreateDirectory(Path.Combine(AppRoot, "LARP", "dlss"));
+        Directory.CreateDirectory(Path.Combine(AppRoot, "LARP", "fsr"));
+        File.WriteAllText(marker, BuildVersion);
     }
 
-    private static void LaunchFoxhound()
+    private static void LaunchLarp()
     {
-        string folder = Path.Combine(AppRoot, "NVIDIA");
-        Extract("SixSeven.NVIDIA.Foxhound.exe", "NVIDIA\\Foxhound.exe");
-        Extract("SixSeven.NVIDIA.runtime.exe", "NVIDIA\\victory.exe");
-        Extract("SixSeven.NVIDIA.LICENSE.txt", "NVIDIA\\LICENSE.txt");
-        Process.Start(new ProcessStartInfo
+        EnsurePayload();
+        string folder;
+        using (var picker = new FolderBrowserDialog())
         {
-            FileName = Path.Combine(folder, "Foxhound.exe"),
-            WorkingDirectory = folder,
-            UseShellExecute = true
-        });
-    }
+            picker.Description = "Select your game folder (the folder containing game_scarlett_master.exe).";
+            picker.ShowNewFolderButton = false;
+            if (picker.ShowDialog() != DialogResult.OK) return;
+            folder = picker.SelectedPath;
+        }
+        string gameExe = Path.Combine(folder, "game_scarlett_master.exe");
+        if (!File.Exists(gameExe)) throw new FileNotFoundException("That folder does not contain game_scarlett_master.exe.", gameExe);
+        DialogResult model = MessageBox.Show("Run in Series S mode? Choose No for Series X mode.",
+            "LARP console profile", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        if (model == DialogResult.Cancel) return;
 
-    private static void LaunchJaxeNvidia()
-    {
-        string folder = Path.Combine(AppRoot, "JAXE-NVIDIA");
-        Extract("SixSeven.JAXENVIDIA.package.zip", "JAXE-NVIDIA\\package.zip");
-        Extract("SixSeven.JAXENVIDIA.revision.txt", "JAXE-NVIDIA\\revision.txt");
-        Extract("SixSeven.JAXENVIDIA.bootstrap.ps1", "JAXE-NVIDIA\\bootstrap.ps1");
-        StartPowerShell(folder, "bootstrap.ps1");
-    }
-
-    private static void LaunchAmd()
-    {
-        string folder = Path.Combine(AppRoot, "AMD");
-        Extract("SixSeven.JAXEAMD.jaxe.exe", "AMD\\jaxe.exe");
-        Extract("SixSeven.JAXEAMD.JAXE.ps1", "AMD\\JAXE.ps1");
-        Extract("SixSeven.JAXEAMD.LICENSE.txt", "AMD\\LICENSE.txt");
-        Extract("SixSeven.JAXEAMD.FSR-LICENSE.md", "AMD\\fidelityfx-sdk-v2.4.0\\LICENSE.md");
-        Extract("SixSeven.JAXEAMD.D3D12Core.dll", "AMD\\D3D12\\D3D12Core.dll");
-        Extract("SixSeven.JAXEAMD.d3d12SDKLayers.dll", "AMD\\D3D12\\d3d12SDKLayers.dll");
-        Extract("SixSeven.JAXEAMD.D3D12.LICENSE.txt", "AMD\\D3D12\\LICENSE.txt");
-        StartPowerShell(folder, "JAXE.ps1");
-    }
-
-    private static void StartPowerShell(string folder, string script)
-    {
-        string powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
-            "WindowsPowerShell\\v1.0\\powershell.exe");
-        Process.Start(new ProcessStartInfo
+        string runtime = Path.Combine(AppRoot, "LARP");
+        string launcher = Path.Combine(runtime, "larp.exe");
+        string console = model == DialogResult.Yes ? "series-s" : "series-x";
+        var start = new ProcessStartInfo
         {
-            FileName = powershell,
-            Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File \"" +
-                Path.Combine(folder, script) + "\"",
-            WorkingDirectory = folder,
+            FileName = launcher,
+            Arguments = "run \"" + gameExe + "\" --execute --console " + console,
+            WorkingDirectory = runtime,
             UseShellExecute = false,
-            CreateNoWindow = true,
-            WindowStyle = ProcessWindowStyle.Hidden
-        });
+            CreateNoWindow = false,
+            WindowStyle = ProcessWindowStyle.Normal
+        };
+        start.EnvironmentVariables["LARP_GAME_DIR"] = folder;
+        start.EnvironmentVariables["LARP_CACHE_DIR"] = Path.Combine(runtime, "cache");
+        start.EnvironmentVariables["LARP_DATA_DIR"] = Path.Combine(runtime, "data");
+        start.EnvironmentVariables["LARP_SHADER_REPLACE"] = Path.Combine(runtime, "shader-replace");
+        start.EnvironmentVariables["LARP_DLSS_PATH"] = Path.Combine(runtime, "dlss");
+        start.EnvironmentVariables["LARP_FSR_PATH"] = Path.Combine(runtime, "fsr");
+        Process.Start(start);
+    }
+
+    private static void LaunchMiniVI()
+    {
+        EnsurePayload();
+        string folder = Path.Combine(AppRoot, "MiniVI");
+        string data = Path.Combine(folder, "data");
+        MoveLegacyFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "victory"), data);
+        var start = new ProcessStartInfo
+        {
+            FileName = Path.Combine(folder, "MiniVI.exe"),
+            WorkingDirectory = folder,
+            UseShellExecute = false
+        };
+        start.EnvironmentVariables["LOCALAPPDATA"] = folder;
+        start.EnvironmentVariables["VICTORY_HOME"] = data;
+        Process.Start(start);
+    }
+
+    private static void LaunchReVIc()
+    {
+        EnsurePayload();
+        string folder = Path.Combine(AppRoot, "ReVIc");
+        MoveLegacyFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "revictory"),
+            Path.Combine(folder, "revictory"));
+        var start = new ProcessStartInfo
+        {
+            FileName = Path.Combine(folder, "victory.exe"),
+            WorkingDirectory = folder,
+            UseShellExecute = false
+        };
+        start.EnvironmentVariables["LOCALAPPDATA"] = folder;
+        Process.Start(start);
+    }
+
+    private static void MoveLegacyFolder(string source, string destination)
+    {
+        if (!Directory.Exists(source) || Directory.Exists(destination)) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(destination));
+        try { Directory.Move(source, destination); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private sealed class ChoiceWindow : Form
@@ -111,12 +163,7 @@ internal static class Program
                 AutoSize = true,
                 Location = new System.Drawing.Point(28, 22)
             };
-            var prompt = new Label
-            {
-                Text = "Choose which GPU to launch:",
-                AutoSize = true,
-                Location = new System.Drawing.Point(31, 72)
-            };
+            var prompt = new Label { Text = "Choose a launcher:", AutoSize = true, Location = new System.Drawing.Point(31, 72) };
             var copyright = new Label
             {
                 Text = "© TyuTheSavage",
@@ -124,19 +171,19 @@ internal static class Program
                 ForeColor = System.Drawing.Color.FromArgb(150, 150, 156),
                 Location = new System.Drawing.Point(31, 96)
             };
-            var foxhound = MakeButton("NVIDIA  ·  Foxhound", 31, 122);
-            var jaxeNvidia = MakeButton("NVIDIA  ·  JAXE", 31, 174);
-            var jaxeAmd = MakeButton("AMD  ·  JAXE", 31, 226);
-            foxhound.Click += delegate { StartSelected(LaunchFoxhound); };
-            jaxeNvidia.Click += delegate { StartSelected(LaunchJaxeNvidia); };
-            jaxeAmd.Click += delegate { StartSelected(LaunchAmd); };
+            var larp = MakeButton("NVIDIA  ·  LARP", 31, 122);
+            var revic = MakeButton("AMD  ·  ReVIc", 31, 174);
+            var minivi = MakeButton("Low-end PCs  ·  MiniVI", 31, 226);
+            larp.Click += delegate { StartSelected(LaunchLarp); };
+            revic.Click += delegate { StartSelected(LaunchReVIc); };
+            minivi.Click += delegate { StartSelected(LaunchMiniVI); };
             Controls.Add(heading);
             Controls.Add(prompt);
             Controls.Add(copyright);
-            Controls.Add(foxhound);
-            Controls.Add(jaxeNvidia);
-            Controls.Add(jaxeAmd);
-            AcceptButton = foxhound;
+            Controls.Add(larp);
+            Controls.Add(revic);
+            Controls.Add(minivi);
+            AcceptButton = larp;
         }
 
         private Button MakeButton(string text, int x, int y)

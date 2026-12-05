@@ -1,0 +1,17 @@
+cargo:rerun-if-changed=build.rs
+cargo:rustc-link-arg-bin=victory=/EXPORT:D3D12SDKVersion,DATA
+cargo:rustc-link-arg-bin=victory=/EXPORT:D3D12SDKPath,DATA
+cargo:rustc-link-arg-bin=victory=/DELAYLOAD:d3d12.dll
+cargo:rustc-link-arg-bin=victory=delayimp.lib
+cargo:rerun-if-changed=../../bin/fidelityfx-2.4.0/LICENSE.txt
+cargo:rerun-if-changed=../../bin/fidelityfx-2.4.0/amd_fidelityfx_loader_dx12.dll
+cargo:rerun-if-changed=../../bin/fidelityfx-2.4.0/amd_fidelityfx_upscaler_dx12.dll
+cargo:rerun-if-changed=../../bin/fidelityfx-2.4.0/amd_fidelityfx_framegeneration_dx12.dll
+cargo:rerun-if-changed=../../bin/streamline/sl.interposer.dll
+cargo:rerun-if-changed=../../bin/streamline/sl.common.dll
+cargo:rerun-if-changed=../../bin/streamline/sl.dlss.dll
+cargo:rerun-if-changed=../../bin/streamline/sl.dlss_g.dll
+cargo:rerun-if-changed=../../bin/streamline/sl.pcl.dll
+cargo:rerun-if-changed=../../bin/streamline/sl.reflex.dll
+cargo:rerun-if-changed=../../bin/streamline/nvngx_dlss.dll
+cargo:rerun-if-changed=../../bin/streamline/nvngx_dlssg.dll

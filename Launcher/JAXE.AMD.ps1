@@ -59,7 +59,7 @@ function Download-FidelityFx {
     if ($answer -eq 'Cancel') { exit }
     if ($answer -eq 'No') { return $false }
 
-    $stage = Join-Path $env:LOCALAPPDATA ('Six-Seven Launcher\AMD\fsr-download-' + [guid]::NewGuid().ToString('N'))
+    $stage = Join-Path $Root ('fsr-download-' + [guid]::NewGuid().ToString('N'))
     $progress = New-Object Windows.Forms.Form -Property @{ Text = 'Downloading AMD FidelityFX'; Size = '430,125'; StartPosition = 'CenterScreen'; FormBorderStyle = 'FixedDialog'; ControlBox = $false; TopMost = $true }
     $label = New-Object Windows.Forms.Label -Property @{ Text = 'Downloading and verifying official AMD files...'; Location = '18,16'; Size = '385,24' }
     $bar = New-Object Windows.Forms.ProgressBar -Property @{ Location = '18,48'; Size = '385,22'; Style = 'Marquee' }

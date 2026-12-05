@@ -1,92 +1,37 @@
-# Six-Seven Launcher by TyuTheSavage
+# Six-Seven Launcher
 
-## Overview
-- A Windows Launcher, that runs from a XBuild copy.
-- Combines two branches into one powerful launcher.
+Windows launcher with three source-built choices:
 
-## Features
-- Intuitive C# launcher.
-- Pre game menu with performance selections: upscaling, framegen, resolution.
+- **NVIDIA · LARP** (`b.larp@*`)
+- **AMD · ReVIc** (`b.revic3@*`)
+- **Low-end PCs · MiniVI** (`b.minivi@*`)
 
-## NVIDIA Features
-- DLSS Upscaling on NVIDIA GPUs with quality presets.
-- DLSS Frame Generation on NVIDIA GPUs with 2x multiplier.
-- Hardware RT.
+The Windows app extracts its embedded runtimes and required LARP SDK files to
+`%LOCALAPPDATA%\Six-Seven Launcher\` on first use. LARP asks for the game
+folder and a Series S or Series X profile. MiniVI and ReVIc open their own
+launch interfaces. Their settings, saves, logs, and caches remain in separate
+folders under the same Six-Seven Launcher app-data root.
 
-## AMD Features
-- FSR3/4 Upscaling with quality presets.
-- FSR3/4 Frame Generation with 2x multiplier.
-- NOTE: FSR files are downloaded upon start, at ```\GPU-Launcher\AMD\fidelityfx-sdk-v2.4.0```
+## Build on Windows
 
-## Usage
-- Use the latest release, run, point to correct paths, game runs.
-- You can also build it yourself, ALL the code is public in this repository.
+Run this from the project root in PowerShell:
 
-## Saves
-- Since this tool makes two launchers into one, it was normal that its cache was separate, for each, so I made the saves be separate.
-- Release 3.10 changes how the saves are being processed once again (sorry).
-- AMD: ```%localappdata%\Six-Seven Launcher\AMD\``` (here are cache, data, fidelity-fx)
-- NVIDIA: same path as original launcher (cant name it), and the build files are at ```%localappdata%\Six-Seven Launcher\NVIDIA\```
-- NVIDIA Jaxe: ```%localappdata%\jaxe\``` (here are cache, data)
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Launcher\build.ps1
+```
 
-## Performance Benchmarks
+The script locates `b.larp@*`, `b.minivi@*`, and `b.revic3@*`, compiles those
+Windows runtimes from source, and creates `Launcher\Six-Seven Launcher.exe`.
+It writes all build outputs under
+`Launcher\build`. It does not edit files inside the nested source repositories.
+Change `$LauncherVersion` near the top of `Launcher\build.ps1` for the next
+Windows launcher version. To package already-built Windows targets, use
+`-UsePrebuiltSources`.
 
-### 🔴 Jaxe-AMD
-**System:** Ryzen 5 7600X · 32 GiB RAM · RX 7800 XT 16 GiB VRAM
+## Linux
 
-| Configuration | Performance |
-|---|---:|
-| Series X · 4K · FSR Quality · FG3 · RT Off | **20–40 FPS** |
-| Series S · 1080p · FSR Performance · FG3 · RT Off | **60–70 FPS** |
-
-### 🟢 Jaxe-NVIDIA
-**System:** Ryzen 5 7600X · 16 GiB RAM · RTX 4060 Ti 8 GiB VRAM
-
-| Configuration | Performance |
-|---|---:|
-| Series S · 1080p · DLSS Performance · FG On · RT Off | **RUNS BAD** |
-
-
-**System:** Ryzen 5 3600XT · 16 GiB RAM · RTX 2060 6GiB VRAM
-
-| Configuration | Performance |
-|---|---:|
-| Series S · 1080p · DLSS Performance · FG On · RT Off | **10-20 FPS** |
-
-### 🔵 Foxhound
-**System:** Ryzen 5 7600X · 16 GiB RAM · RTX 4060 Ti 8 GiB VRAM
-
-| Configuration | Performance |
-|---|---:|
-| Series S · 1080p · DLSS Performance · FG On · RT Off | **20–30 FPS** |
-
-
-**System:** Ryzen 5 3600XT · 16 GiB RAM · RTX 2060 6GiB VRAM
-| Configuration | Performance |
-|---|---:|
-| Series S · 1080p · DLSS Performance · FG N/A · RT Off | **Crash boot** |
-
-⚠️ Performance is not fully stable.
-
-## Known Issues
-- Poor performance randomly.
-- Sometimes switching Ray Tracing on and off fixes stuttering (?).
-
-## Fixed Issues
-- Indoor lighting is better.
-- Map loads in way faster.
-- Some foliage is cursed, appearing and disappearing, less than in the previous commit.
-- Audio pipeline STILL NOT FIXED, game randomly stutters and enters unplayable state until restart.
-- Sun is too bright, shadows too dark.
-- Actor is too bright in some shadows.
-- Actor's shadow is a box.
-- Phone calls no sound.
-- Windows 10 compatibility.
-- No more stutters on higher resolution.
-
-## Copyright
-- TyuTheSavage - Launcher and AMD Addon
-- eikkapine - jaxe
-- readmet3xt-lab - foxhound
-- NVIDIA - DLSS and FG
-- AMD - FSR
+The Linux option is a separate native package built from `b.xmemlinuz@*` on a
+Linux x86_64 host. It runs the repository's `setup.sh` during packaging; the
+installed launcher then provides **Warm, then play**, **Warm only**, and
+**Play** without rebuilding Rust at game launch. See
+`Launcher/Linux/README.md` for packaging and installation details.
