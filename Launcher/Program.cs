@@ -105,14 +105,26 @@ internal static class Program
         string folder = Path.Combine(AppRoot, "MiniVI");
         string data = Path.Combine(folder, "data");
         MoveLegacyFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "victory"), data);
+        string gameFolder;
+        using (var picker = new FolderBrowserDialog())
+        {
+            picker.Description = "Select your game folder (the folder containing game_scarlett_master.exe).";
+            picker.ShowNewFolderButton = false;
+            if (picker.ShowDialog() != DialogResult.OK) return;
+            gameFolder = picker.SelectedPath;
+        }
+        string gameExe = Path.Combine(gameFolder, "game_scarlett_master.exe");
+        if (!File.Exists(gameExe)) throw new FileNotFoundException("That folder does not contain game_scarlett_master.exe.", gameExe);
         var start = new ProcessStartInfo
         {
             FileName = Path.Combine(folder, "MiniVI.exe"),
+            Arguments = "play \"" + gameExe + "\"",
             WorkingDirectory = folder,
             UseShellExecute = false
         };
         start.EnvironmentVariables["LOCALAPPDATA"] = folder;
         start.EnvironmentVariables["VICTORY_HOME"] = data;
+        start.EnvironmentVariables["VICTORY_GAME_DIR"] = gameFolder;
         Process.Start(start);
     }
 

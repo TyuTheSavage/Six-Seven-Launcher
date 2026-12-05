@@ -1,6 +1,7 @@
+Launcher/Six-Seven[[:space:]]Launcher.exe filter=lfs diff=lfs merge=lfs -text
+Launcher/Six-Seven[[:space:]]LINUX.tar.gz filter=lfs diff=lfs merge=lfs -text
 Launcher/build/Six-Seven[[:space:]]Launcher.exe filter=lfs diff=lfs merge=lfs -text
 Launcher/build/payload-new/ReVIc/victory.exe filter=lfs diff=lfs merge=lfs -text
 Launcher/build/payload.zip filter=lfs diff=lfs merge=lfs -text
-Launcher/Six-Seven[[:space:]]Launcher.exe filter=lfs diff=lfs merge=lfs -text
 Launcher/build/revic3-target/release/deps/victory.exe filter=lfs diff=lfs merge=lfs -text
 Launcher/build/revic3-target/release/victory.exe filter=lfs diff=lfs merge=lfs -text
