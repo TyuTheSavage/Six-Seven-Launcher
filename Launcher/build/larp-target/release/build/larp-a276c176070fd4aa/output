@@ -1,6 +1,0 @@
-cargo:rerun-if-changed=build.rs
-cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA
-cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA
-cargo:rerun-if-changed=C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\b.larp@d5c2908\apps\larp\..\..\shaders
-cargo:rerun-if-changed=C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\b.larp@d5c2908\apps\larp\..\..\target\shader-replace
-cargo:rerun-if-env-changed=DXC

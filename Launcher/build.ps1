@@ -1,156 +1,91 @@
-param([switch]$UsePrebuiltSources, [switch]$OutputInBuildDir)
+param()
+
 $ErrorActionPreference = 'Stop'
 
-# Change this value for the next release.
-$LauncherVersion = '3.24'
-if ($LauncherVersion -notmatch '^\d+\.\d+$') { throw "LauncherVersion must use major.minor format; got '$LauncherVersion'." }
-$LauncherVersion4 = "$LauncherVersion.0.0"
-$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$buildDir = Join-Path $PSScriptRoot 'build'
-$payload = Join-Path $buildDir 'payload-new'
+$launcherRoot = $PSScriptRoot
+$gitRoot = Split-Path -Parent (Split-Path -Parent $launcherRoot)
+$nvidiaRepo = Join-Path $gitRoot 'larp'
+$amdRepo = Join-Path $gitRoot 'larp-amd'
+$buildRoot = Join-Path $env:TEMP 'SixSevenLauncherBuild\4.00'
+$dxcRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
 
-function Find-SourceRepo([string]$name) {
-    $matches = @(Get-ChildItem -LiteralPath $root -Directory -Filter ("b." + $name + '@*'))
-    if ($matches.Count -ne 1) { throw "Expected one b.$name@<revision> source directory beside Launcher; found $($matches.Count)." }
-    return $matches[0].FullName
-}
-
-function Get-LauncherBuildFile([string]$Url, [string]$Path) {
-    if (Test-Path -LiteralPath $Path) { return }
-    New-Item -ItemType Directory -Force (Split-Path $Path) | Out-Null
-    $part = "$Path.part"
-    $downloaded = $false
-    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
-        & curl.exe --location --fail --silent --show-error --output $part $Url
-        $downloaded = ($LASTEXITCODE -eq 0)
+function Get-TaggedSource([string]$Repo, [string]$Name) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Repo 'Cargo.toml'))) {
+        throw "$Name source repository not found: $Repo"
     }
-    if (-not $downloaded) {
-        Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
-        $python = Get-Command python.exe -ErrorAction SilentlyContinue
-        if (-not $python) { throw "Could not download $Url; install Python or a Windows curl with working HTTPS." }
-        & $python.Source -c 'import urllib.request,sys; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])' $Url $part
-        if ($LASTEXITCODE -ne 0) { throw "Could not download $Url with Python either." }
+    $tag = (& git -c "safe.directory=$Repo" -C $Repo describe --tags --exact-match HEAD 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($tag)) {
+        throw "$Name HEAD must be checked out at its latest source tag before building."
     }
-    Move-Item -LiteralPath $part -Destination $Path -Force
-}
-
-$larpRepo = Find-SourceRepo 'larp'
-$miniRepo = Find-SourceRepo 'minivi'
-$revicRepo = Find-SourceRepo 'revic3'
-$larpTarget = Join-Path $buildDir 'larp-target'
-$miniTarget = Join-Path $buildDir 'minivi-target'
-$revicTarget = Join-Path $buildDir 'revic3-target'
-$larpAgilityVersion = '1.620.2'
-$larpAgilityPackage = Join-Path $buildDir "agility\microsoft.direct3d.d3d12.$larpAgilityVersion.nupkg"
-$larpAgilityUrl = "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/$larpAgilityVersion/microsoft.direct3d.d3d12.$larpAgilityVersion.nupkg"
-Get-LauncherBuildFile $larpAgilityUrl $larpAgilityPackage
-$larpAgilityHash = (Get-FileHash -LiteralPath $larpAgilityPackage -Algorithm SHA512).Hash.ToLowerInvariant()
-$expectedLarpAgilityHash = 'd683ff7f5726906c3f43d299f6cdd4b1cad22f8329ccd27b3492d0a1413d9904102b8d543419bec3b3545c86bf49f6a500ebf42d95c999aa0969e5d693032735'
-if ($larpAgilityHash -ne $expectedLarpAgilityHash) { throw "D3D12 Agility 1.620.2 SHA-512 mismatch: $larpAgilityHash" }
-New-Item -ItemType Directory -Force $buildDir | Out-Null
-
-if (-not $UsePrebuiltSources) {
-    $env:CARGO_TARGET_DIR = $larpTarget
-    Push-Location $larpRepo
-    try { cargo build --locked --release -p larp; if ($LASTEXITCODE -ne 0) { throw 'LARP source build failed.' } }
-    finally { Pop-Location }
-
-    $env:CARGO_TARGET_DIR = $miniTarget
-    Push-Location $miniRepo
-    try { cargo build --locked --release --bin MiniVI; if ($LASTEXITCODE -ne 0) { throw 'MiniVI source build failed.' } }
-    finally { Pop-Location }
-
-    $env:CARGO_TARGET_DIR = $revicTarget
-    Push-Location $revicRepo
-    try { cargo build --locked --release -p victory; if ($LASTEXITCODE -ne 0) { throw 'ReVIc source build failed.' } }
-    finally { Pop-Location }
-}
-
-$artifacts = @(
-    (Join-Path $larpTarget 'release\larp.exe'),
-    (Join-Path $miniTarget 'release\MiniVI.exe'),
-    (Join-Path $revicTarget 'release\victory.exe'),
-    (Join-Path $root '.DLSS\Streamline\bin\x64\nvngx_dlss.dll'),
-    (Join-Path $root '.FSR4\amd_fidelityfx_loader_dx12.dll')
-)
-foreach ($artifact in $artifacts) {
-    if (-not (Test-Path -LiteralPath $artifact -PathType Leaf)) { throw "Missing required source build or runtime asset: $artifact" }
-}
-
-Remove-Item -LiteralPath $payload -Recurse -Force -ErrorAction SilentlyContinue
-$larpOut = Join-Path $payload 'LARP'
-$miniOut = Join-Path $payload 'MiniVI'
-$revicOut = Join-Path $payload 'ReVIc'
-New-Item -ItemType Directory -Force $larpOut, $miniOut, $revicOut | Out-Null
-Copy-Item (Join-Path $larpTarget 'release\larp.exe') (Join-Path $larpOut 'larp.exe') -Force
-Copy-Item (Join-Path $larpRepo 'LICENSE') (Join-Path $larpOut 'LICENSE.txt') -Force
-Copy-Item (Join-Path $miniTarget 'release\MiniVI.exe') (Join-Path $miniOut 'MiniVI.exe') -Force
-Copy-Item (Join-Path $miniRepo 'LICENSE') (Join-Path $miniOut 'LICENSE.txt') -Force
-Copy-Item (Join-Path $revicTarget 'release\victory.exe') (Join-Path $revicOut 'victory.exe') -Force
-Copy-Item (Join-Path $revicRepo 'LICENSE') (Join-Path $revicOut 'LICENSE.txt') -Force
-
-# LARP's compiled source expects SDK runtimes by folder path. These project-level
-# runtime files are bundled alongside the compiled LARP binary; source repos stay untouched.
-$larpDlss = Join-Path $larpOut 'dlss'
-$larpFsr = Join-Path $larpOut 'fsr'
-$larpAgilityOut = Join-Path $larpOut 'D3D12'
-New-Item -ItemType Directory -Force $larpDlss, $larpFsr, $larpAgilityOut, (Join-Path $larpOut 'shader-replace') | Out-Null
-Copy-Item (Join-Path $root '.DLSS\Streamline\bin\x64\*') $larpDlss -Force
-Copy-Item (Join-Path $root '.DLSS\Streamline\license.txt') $larpDlss -Force
-foreach ($file in @('amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll')) {
-    Copy-Item (Join-Path $root ('.FSR4\' + $file)) $larpFsr -Force
-}
-Copy-Item (Join-Path $PSScriptRoot 'AMD-FidelityFX-SDK-LICENSE.md') (Join-Path $larpFsr 'LICENSE.md') -Force
-
-# LARP exports SDK version 620 and requires the matching Agility 1.620.2
-# redistributable beside larp.exe. Without it D3D12 returns INVALID_REDIST.
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$larpAgilityZip = [IO.Compression.ZipFile]::OpenRead($larpAgilityPackage)
-try {
-    foreach ($entryName in @('build/native/bin/x64/D3D12Core.dll', 'build/native/bin/x64/d3d12SDKLayers.dll')) {
-        $entry = $larpAgilityZip.GetEntry($entryName)
-        if (-not $entry) { throw "D3D12 Agility package is missing $entryName." }
-        $destination = Join-Path $larpAgilityOut (Split-Path $entryName -Leaf)
-        $input = $entry.Open()
-        try {
-            $output = [IO.File]::Open($destination, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
-            try { $input.CopyTo($output) } finally { $output.Dispose() }
-        } finally { $input.Dispose() }
+    $commit = (& git -c "safe.directory=$Repo" -C $Repo rev-list -n 1 $tag | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-fA-F]{40}$') {
+        throw "Could not resolve $Name tag $tag to a commit."
     }
-    $licenseEntry = $larpAgilityZip.Entries | Where-Object { $_.FullName -match '(^|/)(LICENSE|LICENSE\.TXT|THIRD-PARTY-NOTICES\.TXT)$' } | Select-Object -First 1
-    if ($licenseEntry) {
-        $input = $licenseEntry.Open()
-        try {
-            $output = [IO.File]::Open((Join-Path $larpAgilityOut 'LICENSE.txt'), [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
-            try { $input.CopyTo($output) } finally { $output.Dispose() }
-        } finally { $input.Dispose() }
-    }
-} finally { $larpAgilityZip.Dispose() }
-if (-not (Test-Path -LiteralPath (Join-Path $larpAgilityOut 'D3D12Core.dll'))) { throw 'LARP D3D12Core.dll did not stage.' }
-
-$zipPath = Join-Path $buildDir 'payload.zip'
-Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
-[IO.Compression.ZipFile]::CreateFromDirectory($payload, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
-
-$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path -LiteralPath $csc)) { throw "C# compiler not found: $csc" }
-$chooser = Join-Path $buildDir 'SixSevenLauncher.generated.cs'
-Copy-Item (Join-Path $PSScriptRoot 'Program.cs') $chooser -Force
-$source = [IO.File]::ReadAllText($chooser)
-$source = $source.Replace('__LAUNCHER_VERSION4__', $LauncherVersion4).Replace('__LAUNCHER_VERSION__', $LauncherVersion)
-[IO.File]::WriteAllText($chooser, $source, [Text.UTF8Encoding]::new($false))
-try {
-    $exe = if ($OutputInBuildDir) { Join-Path $buildDir 'Six-Seven Launcher.exe' } else { Join-Path $PSScriptRoot 'Six-Seven Launcher.exe' }
-    $compiledExe = Join-Path $buildDir 'Six-Seven Launcher.generated.exe'
-    & $csc -nologo -target:winexe -platform:x64 -optimize+ ("-out:" + $compiledExe) ("-win32icon:" + (Join-Path $PSScriptRoot 'icon.ico')) `
-        -r:System.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll `
-        -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll `
-        ("-resource:" + $zipPath + ',SixSeven.Payload.zip') $chooser
-    if ($LASTEXITCODE -ne 0) { throw 'Six-Seven Launcher compilation failed.' }
-    if ($OutputInBuildDir) { Move-Item -LiteralPath $compiledExe -Destination $exe -Force }
-    else { Copy-Item -LiteralPath $compiledExe -Destination $exe -Force }
-} finally {
-    Remove-Item -LiteralPath $chooser, $compiledExe -Force -ErrorAction SilentlyContinue
+    return @{ Tag = $tag; Commit = $commit }
 }
-Get-Item $exe | Select-Object FullName, Length
-Get-FileHash $exe -Algorithm SHA256 | Select-Object Hash
+
+function Expand-TaggedSource([string]$Repo, [string]$Name, [string]$Commit) {
+    $destination = Join-Path $buildRoot ("source\{0}-{1}" -f $Name, $Commit)
+    $marker = Join-Path $destination '.sixseven-source-commit'
+    if ((Test-Path -LiteralPath $marker) -and ((Get-Content -Raw -LiteralPath $marker).Trim() -eq $Commit)) {
+        return $destination
+    }
+
+    New-Item -ItemType Directory -Force -Path $destination | Out-Null
+    $archive = Join-Path $buildRoot ("{0}-{1}.tar" -f $Name, $Commit)
+    & git -c "safe.directory=$Repo" -C $Repo archive --format=tar --output=$archive $Commit
+    if ($LASTEXITCODE -ne 0) { throw "Could not archive $Name source at $Commit." }
+    & tar -xf $archive -C $destination
+    if ($LASTEXITCODE -ne 0) { throw "Could not stage $Name source at $destination." }
+    [System.IO.File]::WriteAllText($marker, $Commit, [System.Text.UTF8Encoding]::new($false))
+    return $destination
+}
+
+function Find-Dxc {
+    if (-not (Test-Path -LiteralPath $dxcRoot)) { throw "Windows SDK DXC folder not found: $dxcRoot" }
+    $found = Get-ChildItem -LiteralPath $dxcRoot -Directory | Sort-Object Name -Descending |
+        ForEach-Object { Join-Path $_.FullName 'x64\dxc.exe' } |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $found) { throw 'dxc.exe was not found in the installed Windows SDK.' }
+    return $found
+}
+
+function Invoke-LarpBuild([string]$Name, [string]$Source, [string]$Commit) {
+    $target = Join-Path $buildRoot ("target\{0}-{1}" -f $Name, $Commit)
+    $env:CARGO_TARGET_DIR = $target
+    $env:DXC = Find-Dxc
+    Write-Host "Compiling $Name LARP source into $target"
+    & cargo build --release --locked --manifest-path (Join-Path $Source 'Cargo.toml') -p larp
+    if ($LASTEXITCODE -ne 0) { throw "$Name LARP source compilation failed." }
+    $exe = Join-Path $target 'release\larp.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { throw "$Name build did not produce larp.exe." }
+    return $exe
+}
+
+New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
+$nvidia = Get-TaggedSource $nvidiaRepo 'NVIDIA LARP'
+$amd = Get-TaggedSource $amdRepo 'AMD LARP'
+Write-Host "NVIDIA source tag: $($nvidia.Tag) ($($nvidia.Commit))"
+Write-Host "AMD source tag:    $($amd.Tag) ($($amd.Commit))"
+
+$env:RUSTUP_TOOLCHAIN = 'stable'
+$nvidiaSource = Expand-TaggedSource $nvidiaRepo 'nvidia' $nvidia.Commit
+$amdSource = Expand-TaggedSource $amdRepo 'amd' $amd.Commit
+$nvidiaExe = Invoke-LarpBuild 'nvidia' $nvidiaSource $nvidia.Commit
+$amdExe = Invoke-LarpBuild 'amd' $amdSource $amd.Commit
+
+$env:SIXSEVEN_NVIDIA_BIN = $nvidiaExe
+$env:SIXSEVEN_AMD_BIN = $amdExe
+$env:SIXSEVEN_NVIDIA_TAG = $nvidia.Tag
+$env:SIXSEVEN_AMD_TAG = $amd.Tag
+$env:CARGO_TARGET_DIR = Join-Path $buildRoot 'target\launcher'
+Write-Host 'Compiling the Six-Seven Launcher GUI and embedding both source-built LARP binaries.'
+& cargo build --release --manifest-path (Join-Path $launcherRoot 'Cargo.toml')
+if ($LASTEXITCODE -ne 0) { throw 'Six-Seven Launcher compilation failed.' }
+
+$builtLauncher = Join-Path $env:CARGO_TARGET_DIR 'release\six-seven-launcher.exe'
+$destination = Join-Path $launcherRoot 'Six-Seven Launcher.exe'
+if (-not (Test-Path -LiteralPath $builtLauncher)) { throw "Launcher output not found: $builtLauncher" }
+Copy-Item -LiteralPath $builtLauncher -Destination $destination -Force
+Write-Host "Built: $destination"
+Get-FileHash -LiteralPath $destination -Algorithm SHA256

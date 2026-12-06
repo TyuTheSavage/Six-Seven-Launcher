@@ -1,9 +1,0 @@
-cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA
-cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA
-cargo:rustc-link-arg-bins=/DELAYLOAD:d3d12.dll
-cargo:rustc-link-arg-bins=delayimp.lib
-cargo:rerun-if-changed=build.rs
-cargo:rerun-if-env-changed=VICTORY_COMMIT
-cargo:rustc-env=VICTORY_COMMIT=064a7362e69c
-cargo:rerun-if-changed=../../../.git/HEAD
-cargo:rerun-if-changed=../../../.git/refs/heads/main
