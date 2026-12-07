@@ -22,11 +22,12 @@ fn main() -> eframe::Result<()> {
         amd = runtime::AMD_TAG,
         "Six-Seven Launcher starting"
     );
-    let settings = runtime::load_settings(&paths);
+    let mut settings = runtime::load_settings(&paths);
+    runtime::hydrate_profile_configs(&paths, &mut settings);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([850.0, 650.0])
-            .with_min_inner_size([760.0, 590.0])
+            .with_inner_size([900.0, 820.0])
+            .with_min_inner_size([760.0, 650.0])
             .with_icon(load_icon()),
         ..Default::default()
     };
@@ -133,10 +134,10 @@ impl LauncherApp {
         self.log_lines.clear();
         let paths = self.paths.clone();
         let console = self.settings.console;
-        let amd_rx6000_fix = self.settings.amd_rx6000_fix;
+        let settings = self.settings.clone();
         let sender = self.events_tx.clone();
         thread::spawn(move || {
-            let result = runtime::launch(paths, game, gpu, console, amd_rx6000_fix, sender.clone())
+            let result = runtime::launch(paths, game, gpu, console, settings, sender.clone())
                 .map_err(|e| format!("{e:#}"));
             let _ = sender.send(UiEvent::Finished { gpu, result });
         });
@@ -274,99 +275,116 @@ impl eframe::App for LauncherApp {
                         let _ = runtime::save_settings(&self.paths, &self.settings);
                     }
                 });
-                ui.add_space(5.0);
-                let fix_changed = ui
-                    .checkbox(
-                        &mut self.settings.amd_rx6000_fix,
-                        "AMD RX 6000 crash fix (Auto; no effect on other GPUs)",
-                    )
-                    .on_hover_text("Checked: use LARP's automatic detection and enable the heap-index workaround only on supported RX 6000 cards. Unchecked: force the workaround off.")
-                    .changed();
-                if fix_changed {
-                    if let Err(error) = runtime::save_settings(&self.paths, &self.settings) {
-                        warn!(%error, "could not save AMD RX 6000 fix setting");
-                    }
-                }
-                ui.add_space(12.0);
-                ui.columns(2, |columns| {
-                    gpu_card(
-                        &mut columns[0],
-                        Gpu::Nvidia,
-                        "NVIDIA",
-                        "LARP",
-                        runtime::NVIDIA_TAG,
-                        self.busy,
-                        self.selected_gpu == Gpu::Nvidia,
-                        accent,
-                        |g| self.start(g),
-                    );
-                    gpu_card(
-                        &mut columns[1],
-                        Gpu::Amd,
-                        "AMD",
-                        "LARP-AMD",
-                        runtime::AMD_TAG,
-                        self.busy,
-                        self.selected_gpu == Gpu::Amd,
-                        egui::Color32::from_rgb(255, 116, 105),
-                        |g| self.start(g),
-                    );
-                });
-                ui.add_space(14.0);
-                egui::Frame::new()
-                    .fill(panel)
-                    .corner_radius(12)
-                    .inner_margin(egui::Margin::same(14))
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                egui::RichText::new(if self.busy {
-                                    "● WORKING"
-                                } else {
-                                    "● STATUS"
-                                })
-                                .size(11.0)
-                                .strong()
-                                .color(if self.busy {
-                                    accent
-                                } else {
-                                    egui::Color32::from_rgb(97, 213, 160)
-                                }),
-                            );
-                            ui.label(&self.status);
-                        });
-                        if self.busy {
-                            ui.add_space(8.0);
-                            ui.add(
-                                egui::ProgressBar::new(self.progress)
-                                    .animate(true)
-                                    .show_percentage(),
-                            );
-                        }
-                        if !self.log_lines.is_empty() {
-                            ui.add_space(8.0);
-                            egui::ScrollArea::vertical()
-                                .max_height(105.0)
-                                .stick_to_bottom(true)
-                                .show(ui, |ui| {
-                                    for line in self.log_lines.iter().rev().take(7).rev() {
-                                        ui.label(
-                                            egui::RichText::new(line)
-                                                .monospace()
-                                                .size(11.0)
-                                                .color(egui::Color32::from_rgb(167, 182, 203)),
-                                        );
-                                    }
-                                });
-                        }
-                    });
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                    ui.label(
-                        egui::RichText::new(format!("© TyuTheSavage  ·  Logs: {}", self.log_file))
+                        ui.add_space(5.0);
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "© TyuTheSavage  ·  Logs: {}",
+                                self.log_file
+                            ))
                             .size(11.0)
                             .color(egui::Color32::from_rgb(112, 126, 149)),
-                    );
-                });
+                        );
+                        ui.add_space(6.0);
+                        let mut launch_requested = None;
+                        let mut settings_changed = false;
+                        ui.columns(2, |columns| {
+                            gpu_card(
+                                &mut columns[0],
+                                Gpu::Nvidia,
+                                "NVIDIA",
+                                "LARP",
+                                runtime::NVIDIA_TAG,
+                                self.busy,
+                                self.selected_gpu == Gpu::Nvidia,
+                                accent,
+                                &mut self.settings,
+                                &mut settings_changed,
+                                |g| launch_requested = Some(g),
+                            );
+                            gpu_card(
+                                &mut columns[1],
+                                Gpu::Amd,
+                                "AMD",
+                                "LARP-AMD",
+                                runtime::AMD_TAG,
+                                self.busy,
+                                self.selected_gpu == Gpu::Amd,
+                                egui::Color32::from_rgb(255, 116, 105),
+                                &mut self.settings,
+                                &mut settings_changed,
+                                |g| launch_requested = Some(g),
+                            );
+                        });
+                        if settings_changed {
+                            if let Err(error) = runtime::save_settings(&self.paths, &self.settings)
+                            {
+                                warn!(%error, "could not save GPU launch option");
+                            }
+                            if let Err(error) =
+                                runtime::save_profile_configs(&self.paths, &self.settings)
+                            {
+                                warn!(%error, "could not save AMD profile config");
+                            }
+                        }
+                        if let Some(gpu) = launch_requested {
+                            self.start(gpu);
+                        }
+                        ui.add_space(14.0);
+                        egui::Frame::new()
+                            .fill(panel)
+                            .corner_radius(12)
+                            .inner_margin(egui::Margin::same(14))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(if self.busy {
+                                            "● WORKING"
+                                        } else {
+                                            "● STATUS"
+                                        })
+                                        .size(11.0)
+                                        .strong()
+                                        .color(
+                                            if self.busy {
+                                                accent
+                                            } else {
+                                                egui::Color32::from_rgb(97, 213, 160)
+                                            },
+                                        ),
+                                    );
+                                    ui.label(&self.status);
+                                });
+                                if self.busy {
+                                    ui.add_space(8.0);
+                                    ui.add(
+                                        egui::ProgressBar::new(self.progress)
+                                            .animate(true)
+                                            .show_percentage(),
+                                    );
+                                }
+                                if !self.log_lines.is_empty() {
+                                    ui.add_space(8.0);
+                                    egui::ScrollArea::vertical()
+                                        .max_height(105.0)
+                                        .stick_to_bottom(true)
+                                        .show(ui, |ui| {
+                                            for line in self.log_lines.iter().rev().take(7).rev() {
+                                                ui.label(
+                                                    egui::RichText::new(line)
+                                                        .monospace()
+                                                        .size(11.0)
+                                                        .color(egui::Color32::from_rgb(
+                                                            167, 182, 203,
+                                                        )),
+                                                );
+                                            }
+                                        });
+                                }
+                            });
+                    });
             });
     }
 }
@@ -380,6 +398,8 @@ fn gpu_card(
     busy: bool,
     selected: bool,
     accent: egui::Color32,
+    settings: &mut Settings,
+    settings_changed: &mut bool,
     mut launch: impl FnMut(Gpu),
 ) {
     let frame = egui::Frame::new()
@@ -405,6 +425,63 @@ fn gpu_card(
                 .color(egui::Color32::from_rgb(142, 157, 181)),
         );
         ui.add_space(12.0);
+                ui.add_space(10.0);
+        if gpu == Gpu::Nvidia {
+            egui::ComboBox::from_label("Frame-rate cap")
+                .selected_text(format!("{} FPS", settings.nvidia_frame_rate))
+                .show_ui(ui, |ui| {
+                    for rate in ["30", "40", "60"] {
+                        if ui.selectable_value(&mut settings.nvidia_frame_rate, rate.into(), format!("{rate} FPS")).changed() {
+                            *settings_changed = true;
+                        }
+                    }
+                });
+            ui.horizontal(|ui| {
+                ui.label("Stream budget (MB)");
+                if ui.text_edit_singleline(&mut settings.nvidia_stream_budget).changed() {
+                    *settings_changed = true;
+                }
+            });
+        } else {
+            ui.collapsing("AMD runtime options.ini", |ui| {
+                ui.label("Full AMD release controls. Changes are saved into the Larp-AMD AppData profile.");
+                if ui.add(egui::TextEdit::multiline(&mut settings.amd_options_ini).desired_rows(9).desired_width(f32::INFINITY)).changed() {
+                    *settings_changed = true;
+                }
+            });
+            ui.collapsing("AMD game settings.ini (F10)", |ui| {
+                ui.label("The game's settings file, kept separately from the NVIDIA profile.");
+                if ui.add(egui::TextEdit::multiline(&mut settings.amd_settings_ini).desired_rows(5).desired_width(f32::INFINITY)).changed() {
+                    *settings_changed = true;
+                }
+            });
+            ui.collapsing("AMD controls bindings.ini", |ui| {
+                if ui.add(egui::TextEdit::multiline(&mut settings.amd_bindings_ini).desired_rows(4).desired_width(f32::INFINITY)).changed() {
+                    *settings_changed = true;
+                }
+            });
+        }
+        if gpu == Gpu::Nvidia {
+            let response = ui.checkbox(&mut settings.nvidia_heap_fix, "Set NVIDIA shader heap profile")
+                .on_hover_text("Uses LARP's built-in nv-profile command to set the per-app shader heap to 1024 or 2048 MiB. Windows asks for administrator approval once; the setting persists in the dedicated LARP profile for LARP and the selected game.");
+            *settings_changed |= response.changed();
+            if settings.nvidia_heap_fix {
+                egui::ComboBox::from_label("Shader heap size")
+                    .selected_text(format!("{} MiB", settings.nvidia_heap_mb))
+                    .show_ui(ui, |ui| {
+                        for value in [1024u32, 2048] {
+                            if ui.selectable_value(&mut settings.nvidia_heap_mb, value, format!("{value} MiB")).changed() {
+                                *settings_changed = true;
+                            }
+                        }
+                    });
+            }
+        } else {
+            let response = ui.checkbox(&mut settings.amd_rx6000_fix, "RX 6000 crash fix (Auto)")
+                .on_hover_text("Leaves LARP's automatic detection enabled: the workaround is used on supported RX 6000 cards only.");
+            *settings_changed |= response.changed();
+        }
+        ui.add_space(10.0);
         if ui
             .add_enabled(
                 !busy,
