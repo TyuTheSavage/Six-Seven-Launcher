@@ -28,10 +28,9 @@
 - NVIDIA: ```%localappdata%\Six-Seven Launcher\LARP\```
 
 ## Known Issues
-- Poor performance randomly.
+- Poor performance randomly until restarting the game.
 - Sometimes switching Ray Tracing on and off fixes stuttering (?).
-- Foliage flashing.
-- Phone resolution bugged.
+- Audio crackling.
 
 ## Fixed Issues
 - Indoor lighting is better.
@@ -45,11 +44,12 @@
 - Windows 10 compatibility.
 - No more stutters on higher resolution.
 - Phone pictures work.
+- Phone resolution bugged.
+- Foliage flashing.
 
 ## Copyright
 - TyuTheSavage (Launcher)
-- lobomfz (VIctory-xmem)
-- VGLALALA (ReVic3)
-- Androtim (MiniVI)
+- larpcity (larp)
+- iceboerg00 (larp-amd)
 - NVIDIA (DLSS and FG)
 - AMD (FSR)
