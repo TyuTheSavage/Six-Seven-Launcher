@@ -1,0 +1,12 @@
+cargo:rerun-if-changed=../../locales
+cargo:rerun-if-changed=../../locales/de.json
+cargo:rerun-if-changed=../../locales/en.json
+cargo:rerun-if-changed=../../locales/es.json
+cargo:rerun-if-changed=../../locales/fr.json
+cargo:rerun-if-changed=../../locales/it.json
+cargo:rerun-if-changed=../../locales/pl.json
+cargo:rerun-if-changed=../../locales/pt-BR.json
+cargo:rerun-if-changed=../../locales/ru.json
+cargo:rerun-if-changed=../../locales/tr.json
+cargo:rerun-if-changed=../../locales/zh-CN.json
+cargo:rerun-if-changed=../../locales/zh-TW.json
