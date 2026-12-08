@@ -19,7 +19,7 @@ pub const NVIDIA_TAG: &str = env!("SIXSEVEN_NVIDIA_TAG");
 pub const AMD_TAG: &str = env!("SIXSEVEN_AMD_TAG");
 const NVIDIA_EXE: &[u8] = include_bytes!(env!("SIXSEVEN_NVIDIA_BIN"));
 const AMD_EXE: &[u8] = include_bytes!(env!("SIXSEVEN_AMD_BIN"));
-const GITHUB_USER_AGENT: &str = "Six-Seven-Launcher/4.00";
+const GITHUB_USER_AGENT: &str = "Six-Seven-Launcher/4.01";
 const MAX_UNPACKED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
