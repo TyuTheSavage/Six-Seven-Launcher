@@ -2,30 +2,37 @@
 
 ## Overview
 - A Windows/Linux Launcher, that runs from a XBuild copy.
-- Combines 3/1 branches into two powerful launchers.
+- Combines 2/1 branches into two powerful launchers.
 
 ## Features
-- Intuitive C# launcher.
-- Pre game menu with performance selections: upscaling, framegen, resolution.
+- Intuitive RustC launcher.
+- Path saving and critical fixed applied automatically.
 
 ## NVIDIA Features
 - DLSS Upscaling on NVIDIA GPUs with quality presets.
 - DLSS Frame Generation on NVIDIA GPUs with 2x multiplier.
+- NVIDIA HEAP fix is done with launcher and doesn't need Profile Inspector.
+- More Upscalers and Frame Generators.
 
 ## AMD Features
 - FSR3/4 Upscaling with quality presets.
 - FSR3/4 Frame Generation with 2x multiplier.
-- Neural DLSS.
+- More Upscalers and Frame Generators (Linux only for now).
 
 ## Usage
 - Use the latest release, run, point to correct paths, game runs.
 - You can also build it yourself, ALL the code is public in this repository.
 
-## Saves
+## Windows
 - Since this tool makes two launchers into one, it was normal that its cache was separate, for each, so I made the saves be separate.
 - Release 3.10 changes how the saves are being processed once again (sorry).
-- AMD: ```%localappdata%\Six-Seven Launcher\Larp - AMD\``` (here are cache, data, fidelity-fx)
+- AMD: ```%localappdata%\Six-Seven Launcher\Larp - AMD\```
 - NVIDIA: ```%localappdata%\Six-Seven Launcher\LARP\```
+
+## Linux
+- This was tested in CachyOS x64 EAC.
+- You need Steam and Steam ```Proton Experimental installed```.
+- You also need ```umu-run``` and ```winetricks```.
 
 ## Known Issues
 - Poor performance randomly until restarting the game.
@@ -46,6 +53,7 @@
 - Phone pictures work.
 - Phone resolution bugged.
 - Foliage flashing.
+- Settings overwriting the desired F10 ones.
 
 ## Copyright
 - TyuTheSavage (Launcher)
