@@ -24,15 +24,13 @@
 ## Saves
 - Since this tool makes two launchers into one, it was normal that its cache was separate, for each, so I made the saves be separate.
 - Release 3.10 changes how the saves are being processed once again (sorry).
-- AMD: ```%localappdata%\Six-Seven Launcher\ReVIc\``` (here are cache, data, fidelity-fx)
+- AMD: ```%localappdata%\Six-Seven Launcher\Larp - AMD\``` (here are cache, data, fidelity-fx)
 - NVIDIA: ```%localappdata%\Six-Seven Launcher\LARP\```
-- Mini: ```%localappdata%\Six-Seven Launcher\MiniVI\``` (here are cache, data)
 
 ## Known Issues
-- Poor performance randomly.
+- Poor performance randomly until restarting the game.
 - Sometimes switching Ray Tracing on and off fixes stuttering (?).
-- Foliage flashing.
-- Phone resolution bugged.
+- Audio crackling.
 
 ## Fixed Issues
 - Indoor lighting is better.
@@ -46,11 +44,12 @@
 - Windows 10 compatibility.
 - No more stutters on higher resolution.
 - Phone pictures work.
+- Phone resolution bugged.
+- Foliage flashing.
 
 ## Copyright
 - TyuTheSavage (Launcher)
-- lobomfz (VIctory-xmem)
-- VGLALALA (ReVic3)
-- Androtim (MiniVI)
+- larpcity (larp)
+- iceboerg00 (larp-amd)
 - NVIDIA (DLSS and FG)
 - AMD (FSR)
