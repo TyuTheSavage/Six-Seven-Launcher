@@ -25,7 +25,7 @@ if [[ "$LAUNCHER_ONLY" -eq 0 ]]; then
     exit 1
   fi
 
-  expected_commit="e6e2350ba34e094f3c546530d7d6636e2f81a9f0"
+  expected_commit="7531692b4a9f5af73311c6f89a891a54cb6a4164"
   actual_commit="$(git -C "$LARP_SOURCE" rev-parse HEAD)"
   if [[ "$actual_commit" != "$expected_commit" ]]; then
     printf 'Expected Larp source commit %s (release v1.2.6-linux-rc.1), found %s.\n' "$expected_commit" "$actual_commit" >&2
