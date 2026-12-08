@@ -121,8 +121,6 @@ pub struct Settings {
     pub nvidia_frame_rate: String,
     pub nvidia_stream_budget: String,
     pub amd_options_ini: String,
-    pub amd_settings_ini: String,
-    pub amd_bindings_ini: String,
 }
 
 impl Default for Settings {
@@ -137,8 +135,6 @@ impl Default for Settings {
             nvidia_frame_rate: "60".into(),
             nvidia_stream_budget: "default".into(),
             amd_options_ini: AMD_DEFAULT_OPTIONS.to_owned(),
-            amd_settings_ini: String::new(),
-            amd_bindings_ini: String::new(),
         }
     }
 }
@@ -210,14 +206,7 @@ fn merge_directory(source: &Path, destination: &Path) -> anyhow::Result<()> {
 
 pub fn hydrate_profile_configs(paths: &AppPaths, settings: &mut Settings) {
     let profile = paths.profile(Gpu::Amd);
-    for (name, value) in [
-        ("options.ini", &mut settings.amd_options_ini),
-        (
-            "data\\7952987A\\settings.ini",
-            &mut settings.amd_settings_ini,
-        ),
-        ("bindings.ini", &mut settings.amd_bindings_ini),
-    ] {
+    for (name, value) in [("options.ini", &mut settings.amd_options_ini)] {
         let file = profile.join(name);
         if let Ok(text) = fs::read_to_string(&file) {
             *value = text;
@@ -305,11 +294,6 @@ pub fn launch(
     install_runtime_package(&profile, gpu, &events)?;
     if gpu == Gpu::Amd {
         write_profile_config(&profile.join("options.ini"), &settings.amd_options_ini)?;
-        write_profile_config(
-            &profile.join("data").join("7952987A").join("settings.ini"),
-            &settings.amd_settings_ini,
-        )?;
-        write_profile_config(&profile.join("bindings.ini"), &settings.amd_bindings_ini)?;
     }
 
     if gpu == Gpu::Nvidia && settings.nvidia_heap_fix {
@@ -481,11 +465,6 @@ fn ini_value(text: &str, key: &str) -> Option<String> {
 pub fn save_profile_configs(paths: &AppPaths, settings: &Settings) -> anyhow::Result<()> {
     let profile = paths.profile(Gpu::Amd);
     write_profile_config(&profile.join("options.ini"), &settings.amd_options_ini)?;
-    write_profile_config(
-        &profile.join("data").join("7952987A").join("settings.ini"),
-        &settings.amd_settings_ini,
-    )?;
-    write_profile_config(&profile.join("bindings.ini"), &settings.amd_bindings_ini)?;
     Ok(())
 }
 

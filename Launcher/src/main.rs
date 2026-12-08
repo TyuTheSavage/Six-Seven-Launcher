@@ -449,17 +449,6 @@ fn gpu_card(
                     *settings_changed = true;
                 }
             });
-            ui.collapsing("AMD game settings.ini (F10)", |ui| {
-                ui.label("The game's settings file, kept separately from the NVIDIA profile.");
-                if ui.add(egui::TextEdit::multiline(&mut settings.amd_settings_ini).desired_rows(5).desired_width(f32::INFINITY)).changed() {
-                    *settings_changed = true;
-                }
-            });
-            ui.collapsing("AMD controls bindings.ini", |ui| {
-                if ui.add(egui::TextEdit::multiline(&mut settings.amd_bindings_ini).desired_rows(4).desired_width(f32::INFINITY)).changed() {
-                    *settings_changed = true;
-                }
-            });
         }
         if gpu == Gpu::Nvidia {
             let response = ui.checkbox(&mut settings.nvidia_heap_fix, "Set NVIDIA shader heap profile")
