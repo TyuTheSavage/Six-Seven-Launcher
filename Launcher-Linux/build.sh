@@ -51,19 +51,6 @@ cargo build --release --manifest-path "$LAUNCHER_DIR/Cargo.toml"
 cp "$LAUNCHER_DIR/target/release/six-seven-launcher-linux" "$LAUNCHER_DIR/Launcher-Linux.pending"
 chmod +x "$LAUNCHER_DIR/Launcher-Linux.pending"
 mv -f "$LAUNCHER_DIR/Launcher-Linux.pending" "$LAUNCHER_DIR/Launcher-Linux"
-cat > "$LAUNCHER_DIR/six-seven-launcher-linux.desktop" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=Six-Seven Launcher Linux
-Comment=Launch Larp through Steam Proton
-Exec="$LAUNCHER_DIR/Launcher-Linux"
-Icon=$LAUNCHER_DIR/icon.png
-Terminal=false
-Categories=Game;
-StartupWMClass=six-seven-launcher-linux
-DESKTOP
-chmod +x "$LAUNCHER_DIR/six-seven-launcher-linux.desktop"
-printf 'Built launcher: %s\nApp menu entry: %s\nLarp executable: %s\n' \
+printf 'Built launcher: %s\nLarp executable: %s\n' \
   "$LAUNCHER_DIR/Launcher-Linux" \
-  "$LAUNCHER_DIR/six-seven-launcher-linux.desktop" \
   "$LARP_RUNTIME/bin/larp.exe"

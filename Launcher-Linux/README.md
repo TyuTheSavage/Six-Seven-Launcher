@@ -4,7 +4,7 @@ This is a separate Linux build of the Six-Seven launcher. The Windows `Launcher/
 
 ## Build
 
-The build script compiles the Larp checkout at `~/Documents/larp` and then builds the native Linux GUI. It requires the Larp Linux build dependencies described in that checkout's `docs/linux.md`, plus Cargo dependencies for the GUI.
+The build script compiles the Larp checkout at `~/Documents/larp` and then builds the native Linux GUI. It requires the Larp Linux build dependencies described in that checkout's `docs/linux.md`, plus Cargo dependencies for the GUI. A ready-to-run release archive is built with `./Launcher-Linux/package-release.sh`.
 
 ```bash
 ./Launcher-Linux/build.sh
@@ -18,8 +18,9 @@ To rebuild only the launcher UI while keeping the included Larp runtime, use `./
 ./Launcher-Linux/Launcher-Linux
 ```
 
-Steam Proton and `umu-run` must be installed. The launcher runs the included Larp Linux setup script on launch to prepare the Proton prefix and native shader compiler.
-To add its icon to your desktop environment's app menu, run `./Launcher-Linux/install-desktop.sh`. The script installs a desktop entry and 256×256 icon under your XDG data folder.
+The release archive includes the native launcher, Larp executable, replacement shaders, FSR files, D3D12 runtime, and Linux setup scripts. Extract it and run `./Launcher-Linux`; no source checkout or build step is needed. The launcher runs the included setup script when starting a game.
+
+External requirements: your own game files, Steam Proton (Experimental or a compatible newer build), `umu-run`, and `winetricks`. NVIDIA DLSS upscaling needs an `nvngx_dlss.dll` you are licensed to use. To add an app-menu icon after extraction, run `./install-desktop.sh`.
 
 ## Data locations
 
@@ -31,4 +32,4 @@ Inside that folder:
 - `Larp/` stores Larp saves, caches, Proton prefix, and play log.
 - The AMD profile editor writes its runtime options to `Larp/options.ini`. Game settings and control bindings remain managed by Larp itself.
 
-The selected folder is remembered in `${XDG_CONFIG_HOME:-~/.config}/six-seven-launcher-linux/storage-location.json`. The game executable is selected in the launcher with **Browse…**.
+The selected folder is remembered in `${XDG_CONFIG_HOME:-~/.config}/six-seven-launcher-linux/storage-location.json`. The game executable is selected in the launcher with **Browse…**. The game itself and Proton installation are not bundled.

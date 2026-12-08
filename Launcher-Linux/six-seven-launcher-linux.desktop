@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Six-Seven Launcher Linux
-Comment=Launch Larp through Steam Proton
-Exec="/home/tyuthesavage/Documents/Six-Seven-Launcher/Launcher-Linux/Launcher-Linux"
-Icon=/home/tyuthesavage/Documents/Six-Seven-Launcher/Launcher-Linux/icon.png
-Terminal=false
-Categories=Game;
-StartupWMClass=six-seven-launcher-linux
