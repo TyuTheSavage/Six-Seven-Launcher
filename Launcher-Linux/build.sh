@@ -20,20 +20,28 @@ done
 
 LARP_RUNTIME="$LAUNCHER_DIR/runtime/larp"
 if [[ "$LAUNCHER_ONLY" -eq 0 ]]; then
-  if [[ ! -f "$LARP_SOURCE/linux/build.sh" || ! -f "$LARP_SOURCE/.larp-root" ]]; then
+  if [[ ! -f "$LARP_SOURCE/.larp-root" || ! -f "$LARP_SOURCE/apps/larp/Cargo.toml" ]]; then
     printf 'Larp source not found at %s. Set LARP_SOURCE or pass --launcher-only.\n' "$LARP_SOURCE" >&2
     exit 1
   fi
 
-  expected_commit="7531692b4a9f5af73311c6f89a891a54cb6a4164"
-  actual_commit="$(git -C "$LARP_SOURCE" rev-parse HEAD)"
-  if [[ "$actual_commit" != "$expected_commit" ]]; then
-    printf 'Expected Larp source commit %s (release v1.2.6-linux-rc.1), found %s.\n' "$expected_commit" "$actual_commit" >&2
+  actual_commit="$(git -C "$LARP_SOURCE" rev-parse HEAD 2>/dev/null || printf 'source tree')"
+  if ! command -v cargo-xwin >/dev/null 2>&1 && ! cargo xwin --version >/dev/null 2>&1; then
+    printf 'cargo-xwin is required to cross-compile Larp for Windows. Install it with: cargo install cargo-xwin\n' >&2
     exit 1
   fi
+  for cmd in clang-cl lld-link dxc; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+      printf 'Required build tool not found: %s\n' "$cmd" >&2
+      exit 1
+    fi
+  done
 
   printf 'Compiling Larp source at %s (%s)\n' "$LARP_SOURCE" "$actual_commit"
-  "$LARP_SOURCE/linux/build.sh" "${LARP_BUILD_ARGS[@]}"
+  (
+    cd "$LARP_SOURCE"
+    cargo xwin build --release -p larp --target x86_64-pc-windows-msvc --xwin-arch x86_64 "${LARP_BUILD_ARGS[@]}"
+  )
   mkdir -p "$LARP_RUNTIME/bin/shader-replace"
   cp "$LARP_SOURCE/target/x86_64-pc-windows-msvc/release/larp.exe" "$LARP_RUNTIME/bin/larp.exe"
   cp -a "$LARP_SOURCE/target/shader-replace/." "$LARP_RUNTIME/bin/shader-replace/"

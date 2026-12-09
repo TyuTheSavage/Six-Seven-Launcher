@@ -4,13 +4,13 @@ This is a separate Linux build of the Six-Seven launcher. The Windows `Launcher/
 
 ## Build
 
-The build script compiles the Larp checkout at `~/Documents/larp` and then builds the native Linux GUI. It requires the Larp Linux build dependencies described in that checkout's `docs/linux.md`, plus Cargo dependencies for the GUI. A ready-to-run release archive is built with `./Launcher-Linux/package-release.sh`.
+The build script cross-compiles the Larp checkout at `~/Documents/larp` for Windows (the game runtime runs through Proton), then builds the native Linux GUI. The Larp checkout must contain `.larp-root` and `apps/larp/Cargo.toml`. Build dependencies are Rust and `cargo-xwin`, Clang (`clang-cl`), `lld-link`, and DXC (`dxc`); `cargo-xwin` also needs network access the first time it downloads the Windows SDK and CRT. The Larp source README documents its workspace build; this launcher invokes the equivalent cross-build from Linux. A ready-to-run release archive is built with `./Launcher-Linux/package-release.sh`.
 
 ```bash
 ./Launcher-Linux/build.sh
 ```
 
-To rebuild only the launcher UI while keeping the included Larp runtime, use `./Launcher-Linux/build.sh --launcher-only`. To use a different Larp checkout for a full rebuild, set `LARP_SOURCE=/path/to/larp`. The source must be at release commit `e6e2350ba34e094f3c546530d7d6636e2f81a9f0` (`v1.2.6-linux-rc.1`). The script places the native launcher at `Launcher-Linux/Launcher-Linux` and the compiled Larp executable at `Launcher-Linux/runtime/larp/bin/larp.exe`.
+To rebuild only the launcher UI while keeping the included Larp runtime, use `./Launcher-Linux/build.sh --launcher-only`. To use a different Larp checkout for a full rebuild, set `LARP_SOURCE=/path/to/larp`. The script places the native launcher at `Launcher-Linux/Launcher-Linux` and the compiled Larp executable and generated replacement shaders under `Launcher-Linux/runtime/larp/bin/`.
 
 ## Run
 

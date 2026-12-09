@@ -226,7 +226,7 @@ impl eframe::App for LauncherApp {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
-                            egui::RichText::new("v4.11 Linux")
+                            egui::RichText::new("v4.12 Linux")
                                 .color(egui::Color32::from_rgb(160, 174, 197)),
                         );
                     });
