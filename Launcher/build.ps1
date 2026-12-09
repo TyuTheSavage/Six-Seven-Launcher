@@ -6,25 +6,26 @@ $launcherRoot = $PSScriptRoot
 $gitRoot = Split-Path -Parent (Split-Path -Parent $launcherRoot)
 $nvidiaRepo = Join-Path $gitRoot 'larp'
 $amdRepo = Join-Path $gitRoot 'larp-amd'
+$nvidiaCommit = 'f2d29fea48a920b608c2e750d25ebfe06e0288c2'
+$amdCommit = '5abf5e339654a07935ed4b27d3a696c1d3f61f0c'
+$nvidiaTag = 'v1.3.0'
+$amdTag = 'amd-v1.3.0'
 $buildRoot = Join-Path $env:TEMP 'SixSevenLauncherBuild\4.00'
 $dxcRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
 
-function Get-TaggedSource([string]$Repo, [string]$Name) {
+function Get-SourceCommit([string]$Repo, [string]$Name, [string]$Commit) {
     if (-not (Test-Path -LiteralPath (Join-Path $Repo 'Cargo.toml'))) {
         throw "$Name source repository not found: $Repo"
     }
-    $tag = (& git -c "safe.directory=$Repo" -C $Repo describe --tags --exact-match HEAD 2>$null | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($tag)) {
-        throw "$Name HEAD must be checked out at its latest source tag before building."
+    $resolved = (& git -c "safe.directory=$Repo" -C $Repo rev-parse --verify "$Commit^{commit}" 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $resolved -notmatch '^[0-9a-fA-F]{40}$') {
+        throw "Could not resolve $Name commit $Commit. Fetch it into $Repo and retry."
     }
-    $commit = (& git -c "safe.directory=$Repo" -C $Repo rev-list -n 1 $tag | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-fA-F]{40}$') {
-        throw "Could not resolve $Name tag $tag to a commit."
-    }
-    return @{ Tag = $tag; Commit = $commit }
+    if ($resolved -ne $Commit) { throw "$Name commit resolved to $resolved, expected $Commit." }
+    return @{ Commit = $resolved }
 }
 
-function Expand-TaggedSource([string]$Repo, [string]$Name, [string]$Commit) {
+function Expand-SourceCommit([string]$Repo, [string]$Name, [string]$Commit) {
     $destination = Join-Path $buildRoot ("source\{0}-{1}" -f $Name, $Commit)
     $marker = Join-Path $destination '.sixseven-source-commit'
     if ((Test-Path -LiteralPath $marker) -and ((Get-Content -Raw -LiteralPath $marker).Trim() -eq $Commit)) {
@@ -63,21 +64,21 @@ function Invoke-LarpBuild([string]$Name, [string]$Source, [string]$Commit) {
 }
 
 New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
-$nvidia = Get-TaggedSource $nvidiaRepo 'NVIDIA LARP'
-$amd = Get-TaggedSource $amdRepo 'AMD LARP'
-Write-Host "NVIDIA source tag: $($nvidia.Tag) ($($nvidia.Commit))"
-Write-Host "AMD source tag:    $($amd.Tag) ($($amd.Commit))"
+$nvidia = Get-SourceCommit $nvidiaRepo 'NVIDIA LARP' $nvidiaCommit
+$amd = Get-SourceCommit $amdRepo 'AMD LARP' $amdCommit
+Write-Host "NVIDIA source commit: $($nvidia.Commit)"
+Write-Host "AMD source commit:    $($amd.Commit)"
 
 $env:RUSTUP_TOOLCHAIN = 'stable'
-$nvidiaSource = Expand-TaggedSource $nvidiaRepo 'nvidia' $nvidia.Commit
-$amdSource = Expand-TaggedSource $amdRepo 'amd' $amd.Commit
+$nvidiaSource = Expand-SourceCommit $nvidiaRepo 'nvidia' $nvidia.Commit
+$amdSource = Expand-SourceCommit $amdRepo 'amd' $amd.Commit
 $nvidiaExe = Invoke-LarpBuild 'nvidia' $nvidiaSource $nvidia.Commit
 $amdExe = Invoke-LarpBuild 'amd' $amdSource $amd.Commit
 
 $env:SIXSEVEN_NVIDIA_BIN = $nvidiaExe
 $env:SIXSEVEN_AMD_BIN = $amdExe
-$env:SIXSEVEN_NVIDIA_TAG = $nvidia.Tag
-$env:SIXSEVEN_AMD_TAG = $amd.Tag
+$env:SIXSEVEN_NVIDIA_TAG = $nvidiaTag
+$env:SIXSEVEN_AMD_TAG = $amdTag
 $env:CARGO_TARGET_DIR = Join-Path $buildRoot 'target\launcher'
 Write-Host 'Compiling the Six-Seven Launcher GUI and embedding both source-built LARP binaries.'
 & cargo build --release --manifest-path (Join-Path $launcherRoot 'Cargo.toml')
