@@ -12,8 +12,14 @@ use chrono::Local;
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
-pub const NVIDIA_TAG: &str = "LarpCity v1.3.0 (f2d29fe)";
-pub const AMD_TAG: &str = "LarpCity v1.3.0 (f2d29fe)";
+pub const NVIDIA_TAG: &str = concat!(
+    "LarpCity ",
+    env!("LARP_RELEASE_TAG"),
+    " (",
+    env!("LARP_SOURCE_COMMIT_SHORT"),
+    ")"
+);
+pub const AMD_TAG: &str = NVIDIA_TAG;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Gpu { Nvidia, Amd }

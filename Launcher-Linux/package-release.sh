@@ -21,6 +21,7 @@ for required in \
   "$LAUNCHER_DIR/runtime/larp/linux/common.sh" \
   "$LAUNCHER_DIR/runtime/larp/linux/run.sh" \
   "$LAUNCHER_DIR/runtime/larp/linux/setup.sh" \
+  "$LAUNCHER_DIR/runtime/larp/LARP-SOURCE.txt" \
   "$LAUNCHER_DIR/icon.png" \
   "$LAUNCHER_DIR/install-desktop.sh" \
   "$LAUNCHER_DIR/RELEASE-README.md" \
@@ -43,13 +44,8 @@ cp -a "$LAUNCHER_DIR/runtime/larp/bin/larp.exe" "$BIN/larp.exe"
 cp -a "$LAUNCHER_DIR/runtime/larp/bin/shader-replace" "$BIN/shader-replace"
 cp -a "$LAUNCHER_DIR/runtime/larp/bin/fsr" "$BIN/fsr"
 cp -a "$LAUNCHER_DIR/runtime/larp/bin/D3D12" "$BIN/D3D12"
+install -m 644 "$LAUNCHER_DIR/runtime/larp/LARP-SOURCE.txt" "$PACKAGE_ROOT/LARP-SOURCE.txt"
 chmod +x "$RUNTIME/linux/run.sh" "$RUNTIME/linux/setup.sh" "$PACKAGE_ROOT/install-desktop.sh"
-
-cat > "$PACKAGE_ROOT/LARP-SOURCE.txt" <<'INFO'
-Bundled Larp executable was built from GPL-3.0-or-later source commit:
-e6e2350ba34e094f3c546530d7d6636e2f81a9f0
-Source: https://github.com/larpcity/larp/tree/e6e2350ba34e094f3c546530d7d6636e2f81a9f0
-INFO
 
 mkdir -p "$DIST_DIR"
 ARCHIVE="$DIST_DIR/$PACKAGE_NAME.tar.gz"

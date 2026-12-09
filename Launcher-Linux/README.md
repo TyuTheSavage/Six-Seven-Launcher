@@ -4,7 +4,7 @@ This is a separate Linux build of the Six-Seven launcher. The Windows `Launcher/
 
 ## Build
 
-The build script cross-compiles the Larp checkout at `~/Documents/larp` for Windows (the game runtime runs through Proton), then builds the native Linux GUI. The Larp checkout must contain `.larp-root` and `apps/larp/Cargo.toml`. Build dependencies are Rust and `cargo-xwin`, Clang (`clang-cl`), `lld-link`, and DXC (`dxc`); `cargo-xwin` also needs network access the first time it downloads the Windows SDK and CRT. The Larp source README documents its workspace build; this launcher invokes the equivalent cross-build from Linux. A ready-to-run release archive is built with `./Launcher-Linux/package-release.sh`.
+The build script checks out `~/Documents/larp`'s configured commit and calls that source's `linux/build.sh` to cross-compile Larp and its replacement shaders for Windows, then builds the native Linux GUI. Before changing Larp versions, update `EXPECTED_LARP_COMMIT` and `LARP_RELEASE_TAG` together near the top of `build.sh`; the build stops if the source checkout's `HEAD` does not match that commit. The launcher UI and release archive record the configured tag and exact commit. The Larp checkout must contain `.larp-root` and `linux/build.sh`. Build dependencies are documented in the Larp source's `docs/linux.md`. A ready-to-run release archive is built with `./Launcher-Linux/package-release.sh`.
 
 ```bash
 ./Launcher-Linux/build.sh

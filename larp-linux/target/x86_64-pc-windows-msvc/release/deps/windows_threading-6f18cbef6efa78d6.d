@@ -1,0 +1,10 @@
+/home/tyuthesavage/Documents/larp/target/x86_64-pc-windows-msvc/release/deps/windows_threading-6f18cbef6efa78d6.d: /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/lib.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/bindings.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/pool.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/../readme.md
+
+/home/tyuthesavage/Documents/larp/target/x86_64-pc-windows-msvc/release/deps/libwindows_threading-6f18cbef6efa78d6.rlib: /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/lib.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/bindings.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/pool.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/../readme.md
+
+/home/tyuthesavage/Documents/larp/target/x86_64-pc-windows-msvc/release/deps/libwindows_threading-6f18cbef6efa78d6.rmeta: /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/lib.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/bindings.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/pool.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/../readme.md
+
+/home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/lib.rs:
+/home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/bindings.rs:
+/home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/pool.rs:
+/home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/windows-threading-0.2.1/src/../readme.md:

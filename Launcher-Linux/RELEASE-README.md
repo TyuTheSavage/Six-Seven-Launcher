@@ -25,4 +25,4 @@ The default data folder is `~/.local/share/Six-Seven Launcher Linux`. Use **Choo
 
 ## Larp source
 
-The bundled Larp executable was built from GPL-3.0-or-later source commit `e6e2350ba34e094f3c546530d7d6636e2f81a9f0`. See `LARP-SOURCE.txt` for the source link.
+The bundled Larp executable's release tag, exact GPL-3.0-or-later source commit, and source link are recorded in `LARP-SOURCE.txt`.
