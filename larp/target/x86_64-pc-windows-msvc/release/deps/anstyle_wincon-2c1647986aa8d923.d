@@ -1,0 +1,10 @@
+/home/tyuthesavage/Documents/larp/target/x86_64-pc-windows-msvc/release/deps/anstyle_wincon-2c1647986aa8d923.d: /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/lib.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/ansi.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/stream.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/windows.rs
+
+/home/tyuthesavage/Documents/larp/target/x86_64-pc-windows-msvc/release/deps/libanstyle_wincon-2c1647986aa8d923.rlib: /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/lib.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/ansi.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/stream.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/windows.rs
+
+/home/tyuthesavage/Documents/larp/target/x86_64-pc-windows-msvc/release/deps/libanstyle_wincon-2c1647986aa8d923.rmeta: /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/lib.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/ansi.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/stream.rs /home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/windows.rs
+
+/home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/lib.rs:
+/home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/ansi.rs:
+/home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/stream.rs:
+/home/tyuthesavage/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-wincon-3.0.11/src/windows.rs:
