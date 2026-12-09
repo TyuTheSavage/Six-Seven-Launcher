@@ -71,7 +71,6 @@ struct LauncherApp {
     events_tx: mpsc::Sender<UiEvent>,
     selected_gpu: Gpu,
     busy: bool,
-    progress: f32,
     status: String,
     log_lines: Vec<String>,
     log_file: String,
@@ -94,7 +93,6 @@ impl LauncherApp {
             events_tx,
             selected_gpu,
             busy: false,
-            progress: 0.0,
             status: format!("Ready · {game}"),
             log_lines: Vec::new(),
         }
@@ -129,7 +127,6 @@ impl LauncherApp {
         self.events_rx = rx;
         self.selected_gpu = gpu;
         self.busy = true;
-        self.progress = 0.0;
         self.status = format!("Preparing {}…", gpu.label());
         self.log_lines.clear();
         let paths = self.paths.clone();
@@ -147,7 +144,6 @@ impl LauncherApp {
         while let Ok(event) = self.events_rx.try_recv() {
             match event {
                 UiEvent::Status(value) => self.status = value,
-                UiEvent::Progress(value) => self.progress = value,
                 UiEvent::Log(value) => {
                     self.log_lines.push(value);
                     if self.log_lines.len() > 300 {
@@ -359,11 +355,7 @@ impl eframe::App for LauncherApp {
                                 });
                                 if self.busy {
                                     ui.add_space(8.0);
-                                    ui.add(
-                                        egui::ProgressBar::new(self.progress)
-                                            .animate(true)
-                                            .show_percentage(),
-                                    );
+                                    ui.spinner();
                                 }
                                 if !self.log_lines.is_empty() {
                                     ui.add_space(8.0);

@@ -1,0 +1,2 @@
+Six-Seven Launcher offline runtime
+amd: amd-v1.3.0 (5abf5e339654a07935ed4b27d3a696c1d3f61f0c)

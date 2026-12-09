@@ -22,6 +22,8 @@
 ## Usage
 - Use the latest release, run, point to correct paths, game runs.
 - You can also build it yourself, ALL the code is public in this repository.
+- The Windows build uses the local `larp` and `larp-amd` folders, Cargo's cached dependencies, the installed stable Rust toolchain, and the Windows SDK's DXC. It does not need Git or network access.
+- Keep `Launcher\offline-runtime\` beside `Six-Seven Launcher.exe` when distributing or running it. The launcher installs runtime files from that bundle and does not download GitHub or SDL releases. SDL3 is optional; without a local `SDL3.dll`, SDL-only controller support is unavailable.
 
 ## Windows
 - Since this tool makes two launchers into one, it was normal that its cache was separate, for each, so I made the saves be separate.
