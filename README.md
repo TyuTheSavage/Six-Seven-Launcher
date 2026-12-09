@@ -37,7 +37,6 @@
 ## Known Issues
 - Poor performance randomly until restarting the game.
 - Sometimes switching Ray Tracing on and off fixes stuttering (?).
-- Audio crackling.
 
 ## Fixed Issues
 - Indoor lighting is better.
@@ -54,6 +53,8 @@
 - Phone resolution bugged.
 - Foliage flashing.
 - Settings overwriting the desired F10 ones.
+- Audio crackling.
+- Framegen black flashing.
 
 ## Copyright
 - TyuTheSavage (Launcher)
