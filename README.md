@@ -2,7 +2,7 @@
 
 ## Overview
 - A Windows/Linux Launcher, that runs from a XBuild copy.
-- Brings NVIDIA LARP, AMD LARP-AMD, and the unified MiniXS runtime together.
+- Windows support via Larp and MiniXS, plus Linux support via Larp.
 
 ## Features
 - Intuitive RustC launcher.
@@ -13,11 +13,6 @@
 - DLSS Frame Generation on NVIDIA GPUs with 2x multiplier.
 - NVIDIA HEAP fix is done with launcher and doesn't need Profile Inspector.
 - More Upscalers and Frame Generators.
-
-## MiniXS
-- Uses the source-built MiniXS runtime with the launcher-managed Agility SDK, DLSS/Streamline, FSR, and shader replacements.
-- The optional MFG Unlocker is bundled with the offline MiniXS runtime and copied into the MiniXS AppData profile; enabling it needs no download.
-- The NVIDIA 1024 MiB shader-heap fix can be applied from the MiniXS card.
 
 ## AMD Features
 - FSR3/4 Upscaling with quality presets.
@@ -35,7 +30,7 @@
 - Release 3.10 changes how the saves are being processed once again (sorry).
 - AMD: ```%localappdata%\Six-Seven Launcher\Larp - AMD\```
 - NVIDIA: ```%localappdata%\Six-Seven Launcher\LARP\```
-- MiniXS: ```%localappdata%\Six-Seven Launcher\MiniXS\``` (MiniXS save data is stored directly under this profile.)
+- MiniXS: ```%localappdata%\Six-Seven Launcher\MiniXS\```
 
 ## Linux
 - This was tested in CachyOS x64 EAC.
@@ -44,6 +39,7 @@
 
 ## Known Issues
 - Poor performance randomly until restarting the game.
+- Worse performance on S than X.
 - Sometimes switching Ray Tracing on and off fixes stuttering (?).
 
 ## Fixed Issues
