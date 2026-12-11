@@ -15,13 +15,16 @@ use tracing::{debug, info, warn};
 
 pub const NVIDIA_TAG: &str = env!("SIXSEVEN_NVIDIA_TAG");
 pub const AMD_TAG: &str = env!("SIXSEVEN_AMD_TAG");
+pub const MINIXS_TAG: &str = env!("SIXSEVEN_MINIXS_TAG");
 const NVIDIA_EXE: &[u8] = include_bytes!(env!("SIXSEVEN_NVIDIA_BIN"));
 const AMD_EXE: &[u8] = include_bytes!(env!("SIXSEVEN_AMD_BIN"));
+const MINIXS_EXE: &[u8] = include_bytes!(env!("SIXSEVEN_MINIXS_BIN"));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Gpu {
     Nvidia,
     Amd,
+    MiniXS,
 }
 
 impl Gpu {
@@ -29,6 +32,7 @@ impl Gpu {
         match self {
             Self::Nvidia => "NVIDIA · LARP",
             Self::Amd => "AMD · LARP-AMD",
+            Self::MiniXS => "MiniXS",
         }
     }
 
@@ -36,6 +40,7 @@ impl Gpu {
         match self {
             Self::Nvidia => NVIDIA_TAG,
             Self::Amd => AMD_TAG,
+            Self::MiniXS => MINIXS_TAG,
         }
     }
 
@@ -43,6 +48,7 @@ impl Gpu {
         match self {
             Self::Nvidia => NVIDIA_EXE,
             Self::Amd => AMD_EXE,
+            Self::MiniXS => MINIXS_EXE,
         }
     }
 }
@@ -94,6 +100,8 @@ pub struct Settings {
     pub amd_rx6000_fix: bool,
     pub nvidia_heap_fix: bool,
     pub nvidia_heap_mb: u32,
+    pub minixs_nvidia_heap_fix: bool,
+    pub minixs_mfg_unlocker: bool,
     pub nvidia_frame_rate: String,
     pub nvidia_stream_budget: String,
     pub amd_options_ini: String,
@@ -108,6 +116,8 @@ impl Default for Settings {
             amd_rx6000_fix: true,
             nvidia_heap_fix: true,
             nvidia_heap_mb: 2048,
+            minixs_nvidia_heap_fix: false,
+            minixs_mfg_unlocker: false,
             nvidia_frame_rate: "60".into(),
             nvidia_stream_budget: "default".into(),
             amd_options_ini: AMD_DEFAULT_OPTIONS.to_owned(),
@@ -130,12 +140,14 @@ impl AppPaths {
         let logs = root.join("logs");
         fs::create_dir_all(&root).with_context(|| format!("create {}", root.display()))?;
         fs::create_dir_all(&logs).with_context(|| format!("create {}", logs.display()))?;
-        for gpu in [Gpu::Nvidia, Gpu::Amd] {
+        for gpu in [Gpu::Nvidia, Gpu::Amd, Gpu::MiniXS] {
             let profile = root.join(gpu_folder(gpu));
             fs::create_dir_all(&profile)?;
-            let legacy = root.join(legacy_gpu_folder(gpu));
-            if legacy.is_dir() {
-                merge_directory(&legacy, &profile)?;
+            if let Some(legacy_name) = legacy_gpu_folder(gpu) {
+                let legacy = root.join(legacy_name);
+                if legacy.is_dir() {
+                    merge_directory(&legacy, &profile)?;
+                }
             }
         }
         Ok(Self { root, logs })
@@ -154,13 +166,15 @@ fn gpu_folder(gpu: Gpu) -> &'static str {
     match gpu {
         Gpu::Nvidia => "Larp",
         Gpu::Amd => "Larp-AMD",
+        Gpu::MiniXS => "MiniXS",
     }
 }
 
-fn legacy_gpu_folder(gpu: Gpu) -> &'static str {
+fn legacy_gpu_folder(gpu: Gpu) -> Option<&'static str> {
     match gpu {
-        Gpu::Nvidia => "NVIDIA",
-        Gpu::Amd => "AMD",
+        Gpu::Nvidia => Some("NVIDIA"),
+        Gpu::Amd => Some("AMD"),
+        Gpu::MiniXS => None,
     }
 }
 
@@ -257,35 +271,54 @@ pub fn launch(
     let bin = profile.join("bin");
     fs::create_dir_all(&bin)?;
     fs::create_dir_all(profile.join("cache"))?;
-    fs::create_dir_all(profile.join("data"))?;
+    let data_dir = if gpu == Gpu::MiniXS {
+        profile.clone()
+    } else {
+        let data = profile.join("data");
+        fs::create_dir_all(&data)?;
+        data
+    };
     fs::create_dir_all(profile.join("logs"))?;
 
     if gpu == Gpu::Nvidia {
         write_nvidia_launch_options(&profile, &settings)?;
     }
 
-    let larp_exe = bin.join("larp.exe");
-    install_compiled_engine(gpu, &larp_exe)?;
+    let engine_exe = bin.join(if gpu == Gpu::MiniXS {
+        "MiniXS.exe"
+    } else {
+        "larp.exe"
+    });
+    install_compiled_engine(gpu, &engine_exe)?;
     install_runtime_package(&profile, gpu, &events)?;
     if gpu == Gpu::Amd {
         write_profile_config(&profile.join("options.ini"), &settings.amd_options_ini)?;
     }
 
     if gpu == Gpu::Nvidia && settings.nvidia_heap_fix {
-        ensure_nvidia_heap_fix(&profile, &larp_exe, &game_exe, settings.nvidia_heap_mb)?;
+        ensure_nvidia_heap_fix(&profile, &engine_exe, &game_exe, settings.nvidia_heap_mb)?;
+    } else if gpu == Gpu::MiniXS && settings.minixs_nvidia_heap_fix {
+        ensure_nvidia_heap_fix(&profile, &engine_exe, &game_exe, 1024)?;
     }
-
-    let mut command = Command::new(&larp_exe);
+    let mut command = Command::new(&engine_exe);
+    if gpu == Gpu::MiniXS {
+        command.arg("play").arg(&game_exe);
+        if console == ConsoleProfile::SeriesS {
+            command.arg("--series-s");
+        }
+    } else {
+        command
+            .arg("run")
+            .arg(&game_exe)
+            .arg("--execute")
+            .arg("--console")
+            .arg(console.as_arg());
+    }
     command
-        .arg("run")
-        .arg(&game_exe)
-        .arg("--execute")
-        .arg("--console")
-        .arg(console.as_arg())
         .current_dir(&profile)
         .env("LARP_GAME_DIR", game_exe.parent().unwrap_or(Path::new(".")))
         .env("LARP_CACHE_DIR", profile.join("cache"))
-        .env("LARP_DATA_DIR", profile.join("data"))
+        .env("LARP_DATA_DIR", &data_dir)
         .env("LARP_DLSS_PATH", bin.join("dlss"))
         .env("LARP_STREAMLINE_DIR", bin.join("streamline"))
         .env("LARP_FSR_PATH", bin.join("fsr"))
@@ -295,6 +328,17 @@ pub fn launch(
         .env("RUST_LOG", "info")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+
+    if gpu == Gpu::MiniXS && settings.minixs_mfg_unlocker {
+        command.env("LARP_MFG_UNLOCKER", "1").env(
+            "LARP_MFG_UNLOCKER_DLL",
+            bin.join("mfg").join("MFGUnlocker.dll"),
+        );
+    } else if gpu == Gpu::MiniXS {
+        command
+            .env_remove("LARP_MFG_UNLOCKER")
+            .env_remove("LARP_MFG_UNLOCKER_DLL");
+    }
 
     if gpu == Gpu::Amd {
         if settings.amd_rx6000_fix {
@@ -334,21 +378,33 @@ pub fn launch(
         }
         command.arg("--stream-budget").arg(&stream_budget);
     }
-    let rendered_args = format!(
-        "run \"{}\" --execute --console {}",
-        game_exe.display(),
-        console.as_arg()
-    );
+    let rendered_args = if gpu == Gpu::MiniXS {
+        format!(
+            "play \"{}\"{}",
+            game_exe.display(),
+            if console == ConsoleProfile::SeriesS {
+                " --series-s"
+            } else {
+                ""
+            }
+        )
+    } else {
+        format!(
+            "run \"{}\" --execute --console {}",
+            game_exe.display(),
+            console.as_arg()
+        )
+    };
     info!(
         gpu = gpu.label(),
         tag = gpu.tag(),
-        exe = %larp_exe.display(),
+        exe = %engine_exe.display(),
         game = %game_exe.display(),
         profile = %profile.display(),
         args = %rendered_args,
         frame_rate = %frame_rate,
         stream_budget = %stream_budget,
-        "starting selected LARP build"
+        "starting selected runtime"
     );
     send(
         &events,
@@ -357,11 +413,19 @@ pub fn launch(
 
     let mut child = command
         .spawn()
-        .with_context(|| format!("start {}", larp_exe.display()))?;
-    info!(pid = child.id(), "LARP process started");
+        .with_context(|| format!("start {}", engine_exe.display()))?;
+    info!(
+        pid = child.id(),
+        runtime = gpu.label(),
+        "runtime process started"
+    );
     send(
         &events,
-        UiEvent::Log(format!("LARP process started (PID {}).", child.id())),
+        UiEvent::Log(format!(
+            "{} process started (PID {}).",
+            gpu.label(),
+            child.id()
+        )),
     );
 
     let stamp = Local::now().format("%Y%m%d-%H%M%S").to_string();
@@ -392,13 +456,21 @@ pub fn launch(
         gpu = gpu.label(),
         code = ?status.code(),
         success = status.success(),
-        "LARP process exited"
+        "runtime process exited"
     );
     if status.success() {
-        send(&events, UiEvent::Status("LARP closed normally.".to_owned()));
+        send(
+            &events,
+            UiEvent::Status(format!("{} closed normally.", gpu.label())),
+        );
         Ok(())
     } else {
-        bail!("LARP exited with {}. See {}", status, run_log.display());
+        bail!(
+            "{} exited with {}. See {}",
+            gpu.label(),
+            status,
+            run_log.display()
+        );
     }
 }
 
@@ -462,6 +534,7 @@ fn ensure_nvidia_heap_fix(
     fs::write(&marker, expected)?;
     Ok(())
 }
+
 fn write_profile_config(path: &Path, text: &str) -> anyhow::Result<()> {
     if text.trim().is_empty() {
         return Ok(());
@@ -508,7 +581,7 @@ fn install_compiled_engine(gpu: Gpu, destination: &Path) -> anyhow::Result<()> {
     }
     fs::rename(&temporary, destination)
         .with_context(|| format!("install {}", destination.display()))?;
-    info!(gpu = gpu.label(), path = %destination.display(), bytes = bytes.len(), "installed source-built LARP executable");
+    info!(runtime = gpu.label(), path = %destination.display(), bytes = bytes.len(), "installed source-built runtime executable");
     Ok(())
 }
 
@@ -525,19 +598,20 @@ fn install_runtime_package(
     let bundle = exe_dir.join("offline-runtime").join(match gpu {
         Gpu::Nvidia => "nvidia",
         Gpu::Amd => "amd",
+        Gpu::MiniXS => "minixs",
     });
     let source_bin = bundle.join("bin");
     let manifest = fs::read_to_string(bundle.join("manifest.txt"))
         .context("offline runtime manifest is missing from the bundled runtime")?;
     let installed = fs::read_to_string(&marker_path).unwrap_or_default();
-    let source_gaps = dependency_gaps(&bundle);
+    let source_gaps = dependency_gaps(&bundle, gpu);
     if !source_gaps.is_empty() {
         bail!(
             "Offline runtime bundle is incomplete: {}",
             source_gaps.join(", ")
         );
     }
-    if dependency_gaps(profile).is_empty() && installed.trim() == manifest.trim() {
+    if dependency_gaps(profile, gpu).is_empty() && installed.trim() == manifest.trim() {
         send(
             events,
             UiEvent::Status("Offline runtime files are ready.".to_owned()),
@@ -551,7 +625,14 @@ fn install_runtime_package(
     );
     let target_bin = profile.join("bin");
     fs::create_dir_all(&target_bin)?;
-    for folder in ["dlss", "fsr", "shader-replace", "D3D12", "streamline"] {
+    for folder in [
+        "dlss",
+        "fsr",
+        "shader-replace",
+        "D3D12",
+        "streamline",
+        "mfg",
+    ] {
         let source = source_bin.join(folder);
         if source.is_dir() {
             replace_directory(&source, &target_bin.join(folder))?;
@@ -566,7 +647,7 @@ fn install_runtime_package(
         }
     }
 
-    let final_gaps = dependency_gaps(profile);
+    let final_gaps = dependency_gaps(profile, gpu);
     if !final_gaps.is_empty() {
         bail!(
             "Runtime installation did not satisfy requirements: {}",
@@ -582,7 +663,7 @@ fn install_runtime_package(
     Ok(())
 }
 
-fn dependency_gaps(profile: &Path) -> Vec<String> {
+fn dependency_gaps(profile: &Path, gpu: Gpu) -> Vec<String> {
     let bin = profile.join("bin");
     let mut gaps = Vec::new();
     for name in [
@@ -599,6 +680,34 @@ fn dependency_gaps(profile: &Path) -> Vec<String> {
     }
     if !bin.join("D3D12").join("d3d12SDKLayers.dll").is_file() {
         gaps.push("bin/D3D12/d3d12SDKLayers.dll".to_owned());
+    }
+    if gpu == Gpu::MiniXS {
+        if !bin.join("mfg").join("MFGUnlocker.dll").is_file() {
+            gaps.push("bin/mfg/MFGUnlocker.dll".to_owned());
+        }
+        for name in ["nvngx_dlss.dll", "nvngx_dlssg.dll"] {
+            if !bin.join("dlss").join(name).is_file() {
+                gaps.push(format!("bin/dlss/{name}"));
+            }
+        }
+        for name in [
+            "sl.interposer.dll",
+            "sl.common.dll",
+            "sl.dlss.dll",
+            "sl.dlss_g.dll",
+            "sl.reflex.dll",
+            "sl.pcl.dll",
+        ] {
+            if !bin
+                .join("streamline")
+                .join("bin")
+                .join("x64")
+                .join(name)
+                .is_file()
+            {
+                gaps.push(format!("bin/streamline/bin/x64/{name}"));
+            }
+        }
     }
     if !folder_has_extension(&bin.join("shader-replace"), "dxil") {
         gaps.push("bin/shader-replace/*.dxil".to_owned());

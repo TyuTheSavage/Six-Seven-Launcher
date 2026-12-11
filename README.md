@@ -2,7 +2,7 @@
 
 ## Overview
 - A Windows/Linux Launcher, that runs from a XBuild copy.
-- Combines 2/1 branches into two powerful launchers.
+- Brings NVIDIA LARP, AMD LARP-AMD, and the unified MiniXS runtime together.
 
 ## Features
 - Intuitive RustC launcher.
@@ -14,6 +14,11 @@
 - NVIDIA HEAP fix is done with launcher and doesn't need Profile Inspector.
 - More Upscalers and Frame Generators.
 
+## MiniXS
+- Uses the source-built MiniXS runtime with the launcher-managed Agility SDK, DLSS/Streamline, FSR, and shader replacements.
+- The optional MFG Unlocker is bundled with the offline MiniXS runtime and copied into the MiniXS AppData profile; enabling it needs no download.
+- The NVIDIA 1024 MiB shader-heap fix can be applied from the MiniXS card.
+
 ## AMD Features
 - FSR3/4 Upscaling with quality presets.
 - FSR3/4 Frame Generation with 2x multiplier.
@@ -22,7 +27,7 @@
 ## Usage
 - Use the latest release, run, point to correct paths, game runs.
 - You can also build it yourself, ALL the code is public in this repository.
-- The Windows build uses the local `larp` and `larp-amd` folders, Cargo's cached dependencies, the installed stable Rust toolchain, and the Windows SDK's DXC. It does not need Git or network access.
+- The Windows build uses the local `larp`, `larp-amd`, and sibling `MiniXS` folders, Cargo's cached dependencies, Rust 1.98.1 plus the installed stable Rust toolchain, and the Windows SDK's DXC. It does not need network access.
 - Keep `Launcher\offline-runtime\` beside `Six-Seven Launcher.exe` when distributing or running it. The launcher installs runtime files from that bundle and does not download GitHub or SDL releases. SDL3 is optional; without a local `SDL3.dll`, SDL-only controller support is unavailable.
 
 ## Windows
@@ -30,6 +35,7 @@
 - Release 3.10 changes how the saves are being processed once again (sorry).
 - AMD: ```%localappdata%\Six-Seven Launcher\Larp - AMD\```
 - NVIDIA: ```%localappdata%\Six-Seven Launcher\LARP\```
+- MiniXS: ```%localappdata%\Six-Seven Launcher\MiniXS\``` (MiniXS save data is stored directly under this profile.)
 
 ## Linux
 - This was tested in CachyOS x64 EAC.

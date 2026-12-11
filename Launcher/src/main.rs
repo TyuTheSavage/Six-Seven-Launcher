@@ -199,7 +199,7 @@ impl eframe::App for LauncherApp {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
-                            egui::RichText::new("v4.12")
+                            egui::RichText::new("v4.20")
                                 .color(egui::Color32::from_rgb(160, 174, 197)),
                         );
                     });
@@ -314,6 +314,20 @@ impl eframe::App for LauncherApp {
                                 |g| launch_requested = Some(g),
                             );
                         });
+                        ui.add_space(12.0);
+                        gpu_card(
+                            ui,
+                            Gpu::MiniXS,
+                            "MiniXS",
+                            "Unified D3D12 runtime",
+                            runtime::MINIXS_TAG,
+                            self.busy,
+                            self.selected_gpu == Gpu::MiniXS,
+                            egui::Color32::from_rgb(112, 199, 170),
+                            &mut self.settings,
+                            &mut settings_changed,
+                            |g| launch_requested = Some(g),
+                        );
                         if settings_changed {
                             if let Err(error) = runtime::save_settings(&self.paths, &self.settings)
                             {
@@ -434,13 +448,16 @@ fn gpu_card(
                     *settings_changed = true;
                 }
             });
-        } else {
+        } else if gpu == Gpu::Amd {
             ui.collapsing("AMD runtime options.ini", |ui| {
                 ui.label("Full AMD release controls. Changes are saved into the Larp-AMD AppData profile.");
                 if ui.add(egui::TextEdit::multiline(&mut settings.amd_options_ini).desired_rows(9).desired_width(f32::INFINITY)).changed() {
                     *settings_changed = true;
                 }
             });
+        } else {
+            ui.label("Uses the bundled Agility SDK, DLSS/Streamline and FSR runtimes.");
+            ui.label("MFG Unlocker is bundled offline and loaded from the MiniXS AppData profile when enabled.");
         }
         if gpu == Gpu::Nvidia {
             let response = ui.checkbox(&mut settings.nvidia_heap_fix, "Set NVIDIA shader heap profile")
@@ -457,9 +474,22 @@ fn gpu_card(
                         }
                     });
             }
-        } else {
+        } else if gpu == Gpu::Amd {
             let response = ui.checkbox(&mut settings.amd_rx6000_fix, "RX 6000 crash fix (Auto)")
                 .on_hover_text("Leaves LARP's automatic detection enabled: the workaround is used on supported RX 6000 cards only.");
+            *settings_changed |= response.changed();
+        } else {
+            let response = ui.checkbox(
+                &mut settings.minixs_nvidia_heap_fix,
+                "Apply NVIDIA 1024 MiB shader heap fix",
+            )
+            .on_hover_text("Uses MiniXS nv-profile for the selected game. Windows will ask for administrator approval; the profile applies on the next game start.");
+            *settings_changed |= response.changed();
+            let response = ui.checkbox(
+                &mut settings.minixs_mfg_unlocker,
+                "Enable MFG Unlocker",
+            )
+            .on_hover_text("Loads the bundled MFG Unlocker from the MiniXS AppData profile. No download is needed.");
             *settings_changed |= response.changed();
         }
         ui.add_space(10.0);
