@@ -904,7 +904,7 @@ impl HostPipeline {
                             Descriptor: D3D12_ROOT_DESCRIPTOR1 {
                                 ShaderRegister: u32::from(slot),
                                 RegisterSpace: ROOT_CBV_SPACE,
-                                Flags: D3D12_ROOT_DESCRIPTOR_FLAG_DATA_VOLATILE,
+                                Flags: root_descriptor_flags(kind, slot),
                             },
                         },
                         ShaderVisibility: visibility,
@@ -948,12 +948,28 @@ impl HostPipeline {
         } else {
             Cow::Owned([&*root_blob, places.as_slice()].concat())
         };
+        let dxils: Vec<Option<Arc<[u8]>>> = stages.iter().map(|&(s, _, quad)| s.dxil_bytes(quad)).collect();
+        if dxils.iter().any(Option::is_none) {
+            tracing::warn!(?shaders, "host pipeline: shader DXIL unavailable");
+            return None;
+        }
+        struct ShedAfter<'a>(&'a [(&'a Arc<Shader>, D3D12_SHADER_VISIBILITY, bool)]);
+        impl Drop for ShedAfter<'_> {
+            fn drop(&mut self) {
+                if super::warmup_shed_active() {
+                    for &(s, _, quad) in self.0 {
+                        let _ = s.shed_dxil_if_safe(quad);
+                    }
+                }
+            }
+        }
+        let _shed_after = ShedAfter(&stages);
         let code = |i: usize| {
-            stages.get(i).and_then(|&(s, _, quad)| translation(s, quad)).map_or(
+            dxils.get(i).and_then(|o| o.as_deref()).map_or(
                 D3D12_SHADER_BYTECODE::default(),
-                |t| D3D12_SHADER_BYTECODE {
-                    pShaderBytecode: t.host.dxil.as_ptr().cast(),
-                    BytecodeLength: t.host.dxil.len(),
+                |bytes| D3D12_SHADER_BYTECODE {
+                    pShaderBytecode: bytes.as_ptr().cast(),
+                    BytecodeLength: bytes.len(),
                 },
             )
         };
@@ -1091,8 +1107,8 @@ impl HostPipeline {
                 rect_gs = Some(cached);
             } else {
                 match larp_shader::emit::rect_list_gs(
-                    &vs_t.host.dxil,
-                    ps_stage.as_ref().map(|(_, t)| &t.host.dxil[..]),
+                    dxils[0].as_deref()?,
+                    dxils.get(1).and_then(|o| o.as_deref()),
                 ) {
                     Ok(gs) => {
                         let gs: Arc<[u8]> = Arc::from(gs);
@@ -1497,6 +1513,29 @@ type RectGsCache = std::sync::RwLock<std::collections::HashMap<([u8; 32], Option
 fn rect_gs_cache() -> &'static RectGsCache {
     static CACHE: std::sync::OnceLock<RectGsCache> = std::sync::OnceLock::new();
     CACHE.get_or_init(|| std::sync::RwLock::new(std::collections::HashMap::new()))
+}
+
+/// Root-descriptor flags for a non-tabled root parameter:
+/// - Provably read-only layer metadata root SRVs (`SLOT_STRIDES`, `SLOT_SHIFTS`)
+///   use `DATA_STATIC_WHILE_SET_AT_EXECUTE`, letting drivers (notably AMD
+///   `amdxc64`) cache metadata loads without volatile coherence overhead.
+/// - Title root CBVs, `SLOT_MEMORY`, title/RTAS root SRVs, and all UAVs stay
+///   `DATA_VOLATILE`.
+fn root_descriptor_flags(
+    kind: D3D12_ROOT_PARAMETER_TYPE,
+    slot: u8,
+) -> D3D12_ROOT_DESCRIPTOR_FLAGS {
+    match kind {
+        D3D12_ROOT_PARAMETER_TYPE_SRV
+            if matches!(
+                slot,
+                larp_shader::emit::SLOT_STRIDES | larp_shader::emit::SLOT_SHIFTS
+            ) =>
+        {
+            D3D12_ROOT_DESCRIPTOR_FLAG_DATA_STATIC_WHILE_SET_AT_EXECUTE
+        }
+        _ => D3D12_ROOT_DESCRIPTOR_FLAG_DATA_VOLATILE,
+    }
 }
 
 /// The bytes of shader code (none for an absent stage).

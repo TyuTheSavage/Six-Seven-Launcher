@@ -3,14 +3,15 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $launcherRoot = $PSScriptRoot
-$sourceRoot = Split-Path -Parent (Split-Path -Parent $launcherRoot)
+$sourceRoot = Split-Path -Parent $launcherRoot
 $nvidiaRepo = Join-Path $sourceRoot 'larp'
 $amdRepo = Join-Path $sourceRoot 'larp-amd'
-$miniXsRepo = Join-Path $sourceRoot 'MiniXS'
-$nvidiaCommit = 'f2d29fea48a920b608c2e750d25ebfe06e0288c2'
-$amdCommit = '5abf5e339654a07935ed4b27d3a696c1d3f61f0c'
-$nvidiaTag = 'v1.3.0'
-$amdTag = 'amd-v1.3.0'
+$intelRepo = Join-Path $sourceRoot 'larp-intel'
+$miniXsRepo = Join-Path $sourceRoot 'minixs'
+$nvidiaCommit = '01a5913403c77f5f86823079791e963f92998daf'
+$amdCommit = '87f901788e88df0760a3dc486fed022a2755e2e5'
+$nvidiaTag = 'v1.3.1'
+$amdTag = 'amd-v1.3.1'
 $buildRoot = Join-Path $env:TEMP 'SixSevenLauncherBuild\4.00'
 $dxcRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
 
@@ -62,10 +63,15 @@ function Invoke-MiniXSBuild([string]$Source, [string]$Commit) {
 New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
 $nvidia = Get-SourceMetadata $nvidiaRepo 'NVIDIA LARP' $nvidiaCommit
 $amd = Get-SourceMetadata $amdRepo 'AMD LARP' $amdCommit
+$intelCommit = (& git -c "safe.directory=$intelRepo" -C $intelRepo rev-parse --short=12 HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $intelCommit) { throw "Could not read the Intel LARP Git revision: $intelRepo" }
+$intel = Get-SourceMetadata $intelRepo 'Intel LARP' $intelCommit
+$intelTag = "intel-$intelCommit"
 $miniXsCommit = (& git -c "safe.directory=$miniXsRepo" -C $miniXsRepo rev-parse --short=7 HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $miniXsCommit) { throw "Could not read the MiniXS Git revision: $miniXsRepo" }
 Write-Host "NVIDIA source commit: $($nvidia.Commit)"
 Write-Host "AMD source commit:    $($amd.Commit)"
+Write-Host "Intel source commit:  $($intel.Commit)"
 Write-Host "MiniXS source commit:  $miniXsCommit"
 
 $installedToolchains = & rustup toolchain list
@@ -78,6 +84,7 @@ if (-not ($installedToolchains -match '(^|\s)1\.98\.1(-|\s|$)')) {
 $env:RUSTUP_TOOLCHAIN = 'stable'
 $nvidiaExe = Invoke-LarpBuild 'nvidia' $nvidiaRepo $nvidia.Commit $nvidiaTag
 $amdExe = Invoke-LarpBuild 'amd' $amdRepo $amd.Commit $amdTag
+$intelExe = Invoke-LarpBuild 'intel' $intelRepo $intel.Commit $intelTag
 $miniXsExe = Invoke-MiniXSBuild $miniXsRepo $miniXsCommit
 
 $offlineRuntimeSource = Join-Path $launcherRoot '..\Launcher-Linux\runtime\larp\bin'
@@ -89,6 +96,7 @@ foreach ($required in @('D3D12\D3D12Core.dll', 'D3D12\d3d12SDKLayers.dll', 'fsr\
 }
 $offlineRuntimeNvidia = Join-Path $offlineRuntime 'nvidia\bin'
 $offlineRuntimeAmd = Join-Path $offlineRuntime 'amd\bin'
+$offlineRuntimeIntel = Join-Path $offlineRuntime 'intel\bin'
 $offlineRuntimeMiniXS = Join-Path $offlineRuntime 'minixs\bin'
 $savedSdl = Join-Path $buildRoot 'assets\SDL3.dll'
 $savedMfg = Join-Path $buildRoot 'assets\MiniXS\mfg\MFGUnlocker.dll'
@@ -104,8 +112,8 @@ if (-not (Test-Path -LiteralPath $oldMfg -PathType Leaf)) {
 New-Item -ItemType Directory -Force -Path (Split-Path $savedMfg -Parent) | Out-Null
 Copy-Item -LiteralPath $oldMfg -Destination $savedMfg -Force
 if (Test-Path -LiteralPath $offlineRuntime) { Remove-Item -LiteralPath $offlineRuntime -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $offlineRuntimeNvidia, $offlineRuntimeAmd, $offlineRuntimeMiniXS | Out-Null
-foreach ($destination in @($offlineRuntimeNvidia, $offlineRuntimeAmd, $offlineRuntimeMiniXS)) {
+New-Item -ItemType Directory -Force -Path $offlineRuntimeNvidia, $offlineRuntimeAmd, $offlineRuntimeIntel, $offlineRuntimeMiniXS | Out-Null
+foreach ($destination in @($offlineRuntimeNvidia, $offlineRuntimeAmd, $offlineRuntimeIntel, $offlineRuntimeMiniXS)) {
     foreach ($folder in @('D3D12', 'fsr')) {
         Copy-Item -LiteralPath (Join-Path $offlineRuntimeSource $folder) -Destination $destination -Recurse -Force
     }
@@ -113,10 +121,13 @@ foreach ($destination in @($offlineRuntimeNvidia, $offlineRuntimeAmd, $offlineRu
         Copy-Item -LiteralPath $savedSdl -Destination (Join-Path $destination 'SDL3.dll') -Force
     }
 }
-foreach ($entry in @(@{ Name = 'nvidia'; Tag = $nvidiaTag; Commit = $nvidia.Commit; Bin = $offlineRuntimeNvidia }, @{ Name = 'amd'; Tag = $amdTag; Commit = $amd.Commit; Bin = $offlineRuntimeAmd }, @{ Name = 'minixs'; Tag = "MiniXS-$miniXsCommit"; Commit = $miniXsCommit; Bin = $offlineRuntimeMiniXS })) {
-    $shaderSource = Join-Path $offlineRuntimeSource 'shader-replace'
+foreach ($entry in @(@{ Name = 'nvidia'; Tag = $nvidiaTag; Commit = $nvidia.Commit; Bin = $offlineRuntimeNvidia }, @{ Name = 'amd'; Tag = $amdTag; Commit = $amd.Commit; Bin = $offlineRuntimeAmd }, @{ Name = 'intel'; Tag = $intelTag; Commit = $intel.Commit; Bin = $offlineRuntimeIntel }, @{ Name = 'minixs'; Tag = "MiniXS-$miniXsCommit"; Commit = $miniXsCommit; Bin = $offlineRuntimeMiniXS })) {
+    $shaderSource = if ($entry.Name -eq 'intel') { Join-Path $intelRepo 'target\shader-replace' } else { Join-Path $offlineRuntimeSource 'shader-replace' }
     if (-not (Get-ChildItem -LiteralPath $shaderSource -Filter '*.dxil' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
         throw "Offline runtime bundle has no compiled shader replacements: $shaderSource"
+    }
+    if ($entry.Name -eq 'intel' -and -not (Get-ChildItem -LiteralPath (Join-Path $shaderSource 'intel') -Filter '*.dxil' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+        throw "Intel build produced no Intel-specific replacement shaders: $shaderSource"
     }
     Copy-Item -LiteralPath $shaderSource -Destination $entry.Bin -Recurse -Force
     $manifest = "Six-Seven Launcher offline runtime`n$($entry.Name): $($entry.Tag) ($($entry.Commit))`n"
@@ -132,7 +143,7 @@ foreach ($file in $requiredStreamline) {
         throw "MiniXS NVIDIA runtime dependency is missing: $streamlineSource\bin\x64\$file"
     }
 }
-foreach ($destination in @($offlineRuntimeNvidia, $offlineRuntimeMiniXS)) {
+foreach ($destination in @($offlineRuntimeNvidia, $offlineRuntimeIntel, $offlineRuntimeMiniXS)) {
     Copy-Item -LiteralPath $streamlineSource -Destination (Join-Path $destination 'streamline') -Recurse -Force
     $dlssRuntime = Join-Path $destination 'dlss'
     New-Item -ItemType Directory -Force -Path $dlssRuntime | Out-Null
@@ -145,10 +156,12 @@ $env:SIXSEVEN_NVIDIA_BIN = $nvidiaExe
 $env:SIXSEVEN_AMD_BIN = $amdExe
 $env:SIXSEVEN_NVIDIA_TAG = $nvidiaTag
 $env:SIXSEVEN_AMD_TAG = $amdTag
+$env:SIXSEVEN_INTEL_BIN = $intelExe
+$env:SIXSEVEN_INTEL_TAG = $intelTag
 $env:SIXSEVEN_MINIXS_BIN = $miniXsExe
 $env:SIXSEVEN_MINIXS_TAG = "MiniXS-$miniXsCommit"
 $env:CARGO_TARGET_DIR = Join-Path $buildRoot 'target\launcher'
-Write-Host 'Compiling the Six-Seven Launcher GUI and embedding the source-built LARP, LARP-AMD, and MiniXS runtimes.'
+Write-Host 'Compiling the Six-Seven Launcher GUI and embedding the source-built LARP, LARP-AMD, LARP-Intel, and MiniXS runtimes.'
 & cargo build --offline --release --locked --manifest-path (Join-Path $launcherRoot 'Cargo.toml')
 if ($LASTEXITCODE -ne 0) { throw 'Six-Seven Launcher compilation failed.' }
 

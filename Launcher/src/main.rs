@@ -20,6 +20,7 @@ fn main() -> eframe::Result<()> {
         version = env!("CARGO_PKG_VERSION"),
         nvidia = runtime::NVIDIA_TAG,
         amd = runtime::AMD_TAG,
+        intel = runtime::INTEL_TAG,
         "Six-Seven Launcher starting"
     );
     let mut settings = runtime::load_settings(&paths);
@@ -199,7 +200,7 @@ impl eframe::App for LauncherApp {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
-                            egui::RichText::new("v4.20")
+                            egui::RichText::new("v4.21")
                                 .color(egui::Color32::from_rgb(160, 174, 197)),
                         );
                     });
@@ -315,19 +316,34 @@ impl eframe::App for LauncherApp {
                             );
                         });
                         ui.add_space(12.0);
-                        gpu_card(
-                            ui,
-                            Gpu::MiniXS,
-                            "MiniXS",
-                            "Unified D3D12 runtime",
-                            runtime::MINIXS_TAG,
-                            self.busy,
-                            self.selected_gpu == Gpu::MiniXS,
-                            egui::Color32::from_rgb(112, 199, 170),
-                            &mut self.settings,
-                            &mut settings_changed,
-                            |g| launch_requested = Some(g),
-                        );
+                        ui.columns(2, |columns| {
+                            gpu_card(
+                                &mut columns[0],
+                                Gpu::MiniXS,
+                                "MiniXS",
+                                "Unified D3D12 runtime",
+                                runtime::MINIXS_TAG,
+                                self.busy,
+                                self.selected_gpu == Gpu::MiniXS,
+                                egui::Color32::from_rgb(112, 199, 170),
+                                &mut self.settings,
+                                &mut settings_changed,
+                                |g| launch_requested = Some(g),
+                            );
+                            gpu_card(
+                                &mut columns[1],
+                                Gpu::Intel,
+                                "Intel",
+                                "LARP-Intel",
+                                runtime::INTEL_TAG,
+                                self.busy,
+                                self.selected_gpu == Gpu::Intel,
+                                egui::Color32::from_rgb(107, 168, 255),
+                                &mut self.settings,
+                                &mut settings_changed,
+                                |g| launch_requested = Some(g),
+                            );
+                        });
                         if settings_changed {
                             if let Err(error) = runtime::save_settings(&self.paths, &self.settings)
                             {
@@ -421,87 +437,99 @@ fn gpu_card(
         .corner_radius(14)
         .inner_margin(egui::Margin::same(18));
     frame.show(ui, |ui| {
-        ui.set_min_height(153.0);
-        ui.label(egui::RichText::new(vendor).size(20.0).strong());
-        ui.label(egui::RichText::new(engine).size(14.0).color(accent));
-        ui.add_space(7.0);
-        ui.label(
-            egui::RichText::new(format!("Source: {tag}"))
-                .size(10.0)
-                .color(egui::Color32::from_rgb(142, 157, 181)),
-        );
-        ui.add_space(12.0);
-                ui.add_space(10.0);
-        if gpu == Gpu::Nvidia {
-            egui::ComboBox::from_label("Frame-rate cap")
-                .selected_text(format!("{} FPS", settings.nvidia_frame_rate))
-                .show_ui(ui, |ui| {
-                    for rate in ["30", "40", "60"] {
-                        if ui.selectable_value(&mut settings.nvidia_frame_rate, rate.into(), format!("{rate} FPS")).changed() {
-                            *settings_changed = true;
-                        }
-                    }
-                });
-            ui.horizontal(|ui| {
-                ui.label("Stream budget (MB)");
-                if ui.text_edit_singleline(&mut settings.nvidia_stream_budget).changed() {
-                    *settings_changed = true;
-                }
-            });
-        } else if gpu == Gpu::Amd {
-            ui.collapsing("AMD runtime options.ini", |ui| {
-                ui.label("Full AMD release controls. Changes are saved into the Larp-AMD AppData profile.");
-                if ui.add(egui::TextEdit::multiline(&mut settings.amd_options_ini).desired_rows(9).desired_width(f32::INFINITY)).changed() {
-                    *settings_changed = true;
-                }
-            });
-        } else {
-            ui.label("Uses the bundled Agility SDK, DLSS/Streamline and FSR runtimes.");
-            ui.label("MFG Unlocker is bundled offline and loaded from the MiniXS AppData profile when enabled.");
-        }
-        if gpu == Gpu::Nvidia {
-            let response = ui.checkbox(&mut settings.nvidia_heap_fix, "Set NVIDIA shader heap profile")
-                .on_hover_text("Uses LARP's built-in nv-profile command to set the per-app shader heap to 1024 or 2048 MiB. Windows asks for administrator approval once; the setting persists in the dedicated LARP profile for LARP and the selected game.");
-            *settings_changed |= response.changed();
-            if settings.nvidia_heap_fix {
-                egui::ComboBox::from_label("Shader heap size")
-                    .selected_text(format!("{} MiB", settings.nvidia_heap_mb))
-                    .show_ui(ui, |ui| {
-                        for value in [1024u32, 2048] {
-                            if ui.selectable_value(&mut settings.nvidia_heap_mb, value, format!("{value} MiB")).changed() {
+        const CARD_HEIGHT: f32 = 252.0;
+        ui.set_min_height(CARD_HEIGHT);
+        ui.set_max_height(CARD_HEIGHT);
+        ui.vertical(|ui| {
+            egui::ScrollArea::vertical()
+                .id_salt(("gpu-card-content", vendor))
+                .auto_shrink([false, false])
+                .max_height(CARD_HEIGHT - 84.0)
+                .show(ui, |ui| {
+                    ui.label(egui::RichText::new(vendor).size(20.0).strong());
+                    ui.label(egui::RichText::new(engine).size(14.0).color(accent));
+                    ui.add_space(7.0);
+                    ui.label(
+                        egui::RichText::new(format!("Source: {tag}"))
+                            .size(10.0)
+                            .color(egui::Color32::from_rgb(142, 157, 181)),
+                    );
+                    ui.add_space(10.0);
+                    if gpu == Gpu::Nvidia {
+                        egui::ComboBox::from_label("Frame-rate cap")
+                            .selected_text(format!("{} FPS", settings.nvidia_frame_rate))
+                            .show_ui(ui, |ui| {
+                                for rate in ["30", "40", "60"] {
+                                    if ui.selectable_value(&mut settings.nvidia_frame_rate, rate.into(), format!("{rate} FPS")).changed() {
+                                        *settings_changed = true;
+                                    }
+                                }
+                            });
+                        ui.horizontal(|ui| {
+                            ui.label("Stream budget (MB)");
+                            if ui.text_edit_singleline(&mut settings.nvidia_stream_budget).changed() {
                                 *settings_changed = true;
                             }
+                        });
+                    } else if gpu == Gpu::Amd {
+                        ui.collapsing("AMD runtime options.ini", |ui| {
+                            ui.label("Full AMD release controls. Changes are saved into the Larp-AMD AppData profile.");
+                            if ui.add(egui::TextEdit::multiline(&mut settings.amd_options_ini).desired_rows(9).desired_width(f32::INFINITY)).changed() {
+                                *settings_changed = true;
+                            }
+                        });
+                    } else if gpu == Gpu::MiniXS {
+                        ui.label("Uses the bundled Agility SDK, DLSS/Streamline and FSR runtimes.");
+                        ui.label("MFG Unlocker is bundled offline and loaded from the MiniXS AppData profile when enabled.");
+                    } else {
+                        ui.label("Uses the Intel LARP build with Intel-specific shader replacements.");
+                        ui.label("Runtime files are installed from the launcher's offline bundle.");
+                    }
+                    if gpu == Gpu::Nvidia {
+                        let response = ui.checkbox(&mut settings.nvidia_heap_fix, "Set NVIDIA shader heap profile")
+                            .on_hover_text("Uses LARP's built-in nv-profile command to set the per-app shader heap to 1024 or 2048 MiB. Windows asks for administrator approval once; the setting persists in the dedicated LARP profile for LARP and the selected game.");
+                        *settings_changed |= response.changed();
+                        if settings.nvidia_heap_fix {
+                            egui::ComboBox::from_label("Shader heap size")
+                                .selected_text(format!("{} MiB", settings.nvidia_heap_mb))
+                                .show_ui(ui, |ui| {
+                                    for value in [1024u32, 2048] {
+                                        if ui.selectable_value(&mut settings.nvidia_heap_mb, value, format!("{value} MiB")).changed() {
+                                            *settings_changed = true;
+                                        }
+                                    }
+                                });
                         }
-                    });
+                    } else if gpu == Gpu::Amd {
+                        let response = ui.checkbox(&mut settings.amd_rx6000_fix, "RX 6000 crash fix (Auto)")
+                            .on_hover_text("Leaves LARP's automatic detection enabled: the workaround is used on supported RX 6000 cards only.");
+                        *settings_changed |= response.changed();
+                    } else if gpu == Gpu::MiniXS {
+                        let response = ui.checkbox(
+                            &mut settings.minixs_nvidia_heap_fix,
+                            "Apply NVIDIA 1024 MiB shader heap fix",
+                        )
+                        .on_hover_text("Uses MiniXS nv-profile for the selected game. Windows will ask for administrator approval; the profile applies on the next game start.");
+                        *settings_changed |= response.changed();
+                        let response = ui.checkbox(
+                            &mut settings.minixs_mfg_unlocker,
+                            "Enable MFG Unlocker",
+                        )
+                        .on_hover_text("Loads the bundled MFG Unlocker from the MiniXS AppData profile. No download is needed.");
+                        *settings_changed |= response.changed();
+                    }
+                });
+            ui.add_space(6.0);
+            if ui
+                .add_enabled(
+                    !busy,
+                    egui::Button::new(egui::RichText::new(format!("Launch {vendor}")).strong())
+                        .min_size(egui::vec2(ui.available_width(), 37.0)),
+                )
+                .clicked()
+            {
+                launch(gpu);
             }
-        } else if gpu == Gpu::Amd {
-            let response = ui.checkbox(&mut settings.amd_rx6000_fix, "RX 6000 crash fix (Auto)")
-                .on_hover_text("Leaves LARP's automatic detection enabled: the workaround is used on supported RX 6000 cards only.");
-            *settings_changed |= response.changed();
-        } else {
-            let response = ui.checkbox(
-                &mut settings.minixs_nvidia_heap_fix,
-                "Apply NVIDIA 1024 MiB shader heap fix",
-            )
-            .on_hover_text("Uses MiniXS nv-profile for the selected game. Windows will ask for administrator approval; the profile applies on the next game start.");
-            *settings_changed |= response.changed();
-            let response = ui.checkbox(
-                &mut settings.minixs_mfg_unlocker,
-                "Enable MFG Unlocker",
-            )
-            .on_hover_text("Loads the bundled MFG Unlocker from the MiniXS AppData profile. No download is needed.");
-            *settings_changed |= response.changed();
-        }
-        ui.add_space(10.0);
-        if ui
-            .add_enabled(
-                !busy,
-                egui::Button::new(egui::RichText::new(format!("Launch {vendor}")).strong())
-                    .min_size(egui::vec2(ui.available_width(), 37.0)),
-            )
-            .clicked()
-        {
-            launch(gpu);
-        }
+        });
     });
 }

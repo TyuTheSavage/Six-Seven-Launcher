@@ -310,9 +310,41 @@ fn empty_backing() -> Option<(&'static ID3D12Resource, u64)> {
     empty_fallback().map(|fb| (&fb.empty, fb.empty_gpu))
 }
 
+/// Whether the lightweight RT-OFF empty-TLAS fallback (`EmptyFallback`) is enabled.
+///
+/// Explicit `LARP_EMPTY_TLAS_FALLBACK=1|0` always overrides. When unset, defaults to
+/// `false` on native Windows AMD GPUs (`is_amd && !on_wine`) so ray-query dispatches
+/// are cleanly dropped when `LARP_HW_RT=0` (matching upstream and avoiding Windows AMD
+/// `0x887A0006` device hangs on empty-TLAS / unbuilt-BVH dispatches while `ambient.rs`
+/// stand-ins still light the scene), and `true` on NVIDIA, Intel, and Wine/Proton (RADV).
+fn empty_tlas_fallback_enabled_for(asked: Option<bool>, is_amd: bool, on_wine: bool) -> bool {
+    asked.unwrap_or(!(is_amd && !on_wine))
+}
+
+fn parse_empty_tlas_fallback_env() -> Option<bool> {
+    std::env::var_os("LARP_EMPTY_TLAS_FALLBACK").and_then(|v| {
+        let s = v.to_string_lossy();
+        match s.trim().to_ascii_lowercase().as_str() {
+            "1" | "on" | "true" | "yes" => Some(true),
+            "0" | "off" | "false" | "no" => Some(false),
+            _ => None,
+        }
+    })
+}
+
 fn make_empty_fallback(host: &'static crate::host::Host) -> Option<EmptyFallback> {
     if host.is_software() {
         tracing::info!("host ray tracing: empty-TLAS fallback skipped (software adapter)");
+        return None;
+    }
+    let is_amd = host.is_amd();
+    let on_wine = crate::host::on_wine();
+    if !empty_tlas_fallback_enabled_for(parse_empty_tlas_fallback_env(), is_amd, on_wine) {
+        tracing::info!(
+            is_amd,
+            on_wine,
+            "host ray tracing: empty-TLAS fallback skipped (Windows AMD RT-off guard; LARP_EMPTY_TLAS_FALLBACK=1 overrides)"
+        );
         return None;
     }
     let tier = query_dxr_tier(&host.device);
@@ -1363,8 +1395,7 @@ pub(crate) fn prune_live() {
 /// since, else made here (the map is locked for the reading of its entries only).
 fn live() -> Arc<Live> {
     let mut kept = LIVE.lock().unwrap_or_else(|e| e.into_inner());
-    #[allow(clippy::type_complexity)]
-    let (at, live): (u64, Vec<(u64, u64, ID3D12Resource, Option<Arc<Range>>, Option<Arc<Lease>>, Option<Arc<Span>>)>) = {
+    let (at, table, offsets, buffers, ranges, leases, spans) = {
         let m = map_read();
         let at = BOTTOMS.load(Ordering::Relaxed);
         if let Some((made_at, live)) = kept.as_ref()
@@ -1372,27 +1403,42 @@ fn live() -> Arc<Live> {
         {
             return live.clone();
         }
-        let live = m
-            .as_ref()
-            .map(|m| {
-                m.iter()
-                    .filter(|(_, s)| !s.top)
-                    .map(|(&a, s)| (a, s.gpu, s.resource.clone(), s.range.clone(), s.lease.clone(), s.span.clone()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        (at, live)
+        let cap = m.as_ref().map_or(0, BTreeMap::len);
+        let mut table: Vec<u64> = Vec::with_capacity(cap * 2);
+        let mut offsets: Vec<u32> = Vec::with_capacity(cap);
+        let mut seen_bufs: crate::host::FastSet<usize> = crate::host::FastSet::default();
+        let mut buffers: Vec<ID3D12Resource> = Vec::with_capacity(32);
+        let mut ranges: Vec<Arc<Range>> = Vec::with_capacity(cap);
+        let mut leases: Vec<Arc<Lease>> = Vec::with_capacity(cap);
+        let mut spans: Vec<Arc<Span>> = Vec::with_capacity(cap);
+        if let Some(m) = m.as_ref() {
+            // Single pass directly into output vectors, deduplicating slab
+            // ID3D12Resources by raw COM pointer BEFORE cloning (avoids thousands
+            // of redundant COM AddRef/Release + Arc refcount bounces per BLAS update).
+            for (&a, s) in m.iter().filter(|(_, s)| !s.top) {
+                table.push(a);
+                table.push(s.gpu);
+                offsets.push(s.range.as_ref().map_or(NONE, |r| r.at as u32));
+                if seen_bufs.insert(s.resource.as_raw() as usize) {
+                    buffers.push(s.resource.clone());
+                }
+                if let Some(r) = &s.range {
+                    ranges.push(r.clone());
+                }
+                if let Some(l) = &s.lease {
+                    leases.push(l.clone());
+                }
+                if let Some(sp) = &s.span {
+                    spans.push(sp.clone());
+                }
+            }
+        }
+        (at, table, offsets, buffers, ranges, leases, spans)
     };
-    // (in the order of the title addresses: the map's)
-    let mut buffers: Vec<ID3D12Resource> = live.iter().map(|e| e.2.clone()).collect();
-    buffers.sort_unstable_by_key(|r| r.as_raw() as usize);
-    buffers.dedup_by_key(|r| r.as_raw() as usize);
-    let leases = live.iter().filter_map(|e| e.4.clone()).collect();
-    let spans = live.iter().filter_map(|e| e.5.clone()).collect();
     let live = Arc::new(Live {
-        table: live.iter().flat_map(|e| [e.0, e.1]).collect(),
-        offsets: live.iter().map(|e| e.3.as_ref().map_or(NONE, |r| r.at as u32)).collect(),
-        ranges: Arc::new(live.iter().filter_map(|e| e.3.clone()).collect()),
+        table,
+        offsets,
+        ranges: Arc::new(ranges),
         holds: Arc::new(Holds { buffers, leases, spans }),
     });
     TABLES.fetch_add(1, Ordering::Relaxed);
@@ -1568,15 +1614,18 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
                 }
                 None => pool,
             };
+            list.note_rt_read();
             count(hash, P_BOUND_HOST);
             return Some((s.gpu, array));
         }
         list.keep(&ready.empty);
+        list.note_rt_read();
         count(hash, P_BOUND_EMPTY);
         return Some((ready.empty_gpu, pool));
     }
     if let Some(fb) = empty_fallback() {
         list.keep(&fb.empty);
+        list.note_rt_read();
         count(hash, P_BOUND_EMPTY);
         return Some((fb.empty_gpu, fb.pool_gpu));
     }
@@ -2259,6 +2308,7 @@ pub(crate) fn heap_structures(list: &HostList, hash: &str) -> bool {
         return false;
     }
     H[H_DISPATCHES].fetch_add(1, Ordering::Relaxed);
+    list.note_rt_read();
     if let Some(fb) = fallback {
         list.keep(&fb.empty);
     }
@@ -2403,13 +2453,18 @@ static UNBUILT: Mutex<Vec<(String, u64)>> = Mutex::new(Vec::new());
 
 // ---- the hooks ----
 
-/// Reads a `T` of title memory.
+/// Reads a `T` of title memory (VEH-guarded in-place copy first to avoid
+/// `ReadProcessMemory` kernel transitions in hot RT build jobs).
+#[inline]
 fn read<T: Copy + Default>(at: u64) -> Option<T> {
     if at == 0 {
         return None;
     }
     let mut v = T::default();
-    // SAFETY: `v` is plain data of that many bytes.
+    // SAFETY: `v` is plain data of that many bytes; `copy_known` is VEH-guarded.
+    if crate::safecopy::copy_known(at as *const u8, (&raw mut v).cast::<u8>(), size_of::<T>()) {
+        return Some(v);
+    }
     let bytes = unsafe { std::slice::from_raw_parts_mut((&raw mut v).cast::<u8>(), size_of::<T>()) };
     crate::host::read_into(at as *const u8, bytes).then_some(v)
 }
@@ -2721,10 +2776,19 @@ pub(crate) fn copied(list: usize, dest: u64, source: u64, mode: u32) {
         } else {
             D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_CLONE
         };
+        let copy_positions = !shared_immutable && from_range.is_some() && range.is_some();
+        let (pre_targets, pre_len) = pre_copy_uav_targets(
+            &from_resource,
+            &resource,
+            copy_positions.then_some(&ready.copies.pool),
+        );
+        let pre_barriers = pre_targets.map(uav_barrier_for);
+        l.note_rt_write();
         l.noted_barrier();
-        // SAFETY: an open list; both structures live while the list holds them.
+        // SAFETY: an open list; both structures (and the process-lifetime positions pool)
+        // live while the list holds them.
         unsafe {
-            l4.ResourceBarrier(&[uav_barrier_for(&from_resource)]);
+            l4.ResourceBarrier(&pre_barriers[..pre_len]);
             l4.CopyRaytracingAccelerationStructure(gpu, from_gpu, how);
         }
         if !shared_immutable
@@ -3669,8 +3733,13 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
             if updating && m.get(&job.dest).is_some_and(Structure::resized) {
                 C[C_UPDATE_RESIZED].fetch_add(1, Ordering::Relaxed);
             }
-            let (compacted, updated) =
-                if updating { (m.get(&job.dest).and_then(|s| s.compacted.clone()), slot) } else { (slot, None) };
+            let (compacted, updated, prev_compactable) = if updating {
+                let prev = m.get(&job.dest);
+                (prev.and_then(|s| s.compacted.clone()), slot, prev.is_some_and(|s| s.compactable))
+            } else {
+                (slot, None, false)
+            };
+            let stored_compactable = compactable_after_build(flags, updating, prev_compactable);
             put(
                 m,
                 job.dest,
@@ -3685,7 +3754,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
                     holds,
                     range,
                     ranges,
-                    compactable,
+                    compactable: stored_compactable,
                     compacted,
                     updated,
                 },
@@ -3776,6 +3845,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
     }
     // SAFETY: an open list; the post-build buffer is new, in the common state.
     unsafe { l4.ResourceBarrier(&before) };
+    l.note_rt_write();
     l.used_pipeline("[layer: host ray-tracing builds]");
     // The copies of the positions, from what the builds read.
     if !writes.is_empty() {
@@ -3825,6 +3895,28 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
 
 /// D3D12's (and the title's build descriptions') `ALLOW_COMPACTION` build flag.
 const ALLOW_COMPACTION: u32 = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_COMPACTION.0 as u32;
+
+/// Whether a structure stays eligible for `COMPACT` copies after a build or in-place update.
+/// An in-place update's D3D12 call has `ALLOW_COMPACTION` stripped (no post-build query on an
+/// update, avoiding NVIDIA hangs), but the structure keeps the compactability and compacted
+/// size record of the full build it stands on: else the title's later compaction copy is
+/// refused as unflagged and, made as a full-size copy, larger than its range.
+fn compactable_after_build(flags: u32, updating: bool, prev_compactable: bool) -> bool {
+    flags & ALLOW_COMPACTION != 0 || (updating && prev_compactable)
+}
+
+#[cfg(test)]
+mod compaction_tests {
+    use super::{ALLOW_COMPACTION, compactable_after_build};
+
+    #[test]
+    fn in_place_update_preserves_prior_compactability() {
+        assert!(compactable_after_build(ALLOW_COMPACTION, false, false));
+        assert!(compactable_after_build(0, true, true));
+        assert!(!compactable_after_build(0, true, false));
+        assert!(!compactable_after_build(0, false, true));
+    }
+}
 
 /// A [`PostBuild`] of `qwords` qwords, zeroed; `None` (counted: no buffer) when it cannot be
 /// made, and then the call's structures have no compacted size.
@@ -4102,6 +4194,26 @@ fn uav_barrier_for(resource: &ID3D12Resource) -> D3D12_RESOURCE_BARRIER {
             }),
         },
     }
+}
+
+/// Deduplicated resources that need a UAV barrier ahead of
+/// `CopyRaytracingAccelerationStructure` and its accompanying positions-pool
+/// copy dispatch in [`copied`]: always `from`, `dest` when distinct from `from`,
+/// and `pool` when the positions copy dispatch runs.
+fn pre_copy_uav_targets<T: Copy + Eq>(from: T, dest: T, pool: Option<T>) -> ([T; 3], usize) {
+    let mut out = [from; 3];
+    let mut len = 1;
+    if dest != from {
+        out[len] = dest;
+        len += 1;
+    }
+    if let Some(p) = pool
+        && !out[..len].contains(&p)
+    {
+        out[len] = p;
+        len += 1;
+    }
+    (out, len)
 }
 
 // ---- our passes ----
@@ -5567,11 +5679,47 @@ mod triangles_tests {
     }
 
     #[test]
+    fn empty_tlas_fallback_defaults_off_on_native_windows_amd_and_honors_override() {
+        use super::empty_tlas_fallback_enabled_for;
+
+        assert!(!empty_tlas_fallback_enabled_for(None, true, false));
+        assert!(empty_tlas_fallback_enabled_for(None, true, true));
+        assert!(empty_tlas_fallback_enabled_for(None, false, false));
+        assert!(empty_tlas_fallback_enabled_for(None, false, true));
+        assert!(empty_tlas_fallback_enabled_for(Some(true), true, false));
+        assert!(!empty_tlas_fallback_enabled_for(Some(false), false, false));
+    }
+
+    #[test]
+    fn pre_copy_uav_targets_includes_dest_and_positions_pool_without_duplicates() {
+        use super::pre_copy_uav_targets;
+
+        let (targets, len) = pre_copy_uav_targets(1u32, 2, Some(3));
+        assert_eq!(&targets[..len], &[1, 2, 3]);
+
+        let (targets, len) = pre_copy_uav_targets(1u32, 2, None);
+        assert_eq!(&targets[..len], &[1, 2]);
+
+        let (targets, len) = pre_copy_uav_targets(1u32, 1, Some(3));
+        assert_eq!(&targets[..len], &[1, 3]);
+
+        let (targets, len) = pre_copy_uav_targets(1u32, 1, None);
+        assert_eq!(&targets[..len], &[1]);
+    }
+
+    #[test]
     fn empty_fallback_initializes_on_hardware_host() {
         let Some(host) = crate::host::host() else {
             return;
         };
-        if host.is_software() || !super::supports_dxr_1_1(super::query_dxr_tier(&host.device)) {
+        if host.is_software()
+            || !super::supports_dxr_1_1(super::query_dxr_tier(&host.device))
+            || !super::empty_tlas_fallback_enabled_for(
+                super::parse_empty_tlas_fallback_env(),
+                host.is_amd(),
+                crate::host::on_wine(),
+            )
+        {
             return;
         }
         assert!(super::empty_fallback().is_some());

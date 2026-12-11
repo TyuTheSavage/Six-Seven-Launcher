@@ -22,6 +22,7 @@ mod run;
 mod shader;
 mod subrender;
 mod translate;
+mod weather;
 mod ziplogs;
 
 mod embedded_shaders {
@@ -37,8 +38,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 #[derive(Parser)]
 #[command(
     name = "MiniXS",
-    version = concat!("2.1.0 (", env!("MINIXS_GIT_SHA"), ")"),
-    about = "MiniXS v2.1.0 - Windows Direct3D 12 console compatibility runtime"
+    version = concat!(env!("MINIXS_VERSION"), " (", env!("MINIXS_GIT_SHA"), ")"),
+    about = concat!("MiniXS v", env!("MINIXS_VERSION"), " - Windows Direct3D 12 console compatibility runtime")
 )]
 struct Cli {
     /// Display language (e.g. en, de, fr, es, pl, pt-BR, tr, zh-CN, zh-TW, auto).
@@ -743,7 +744,7 @@ mod tests {
         let b_8_4k = resolve_run_auto_stream_budget_res(true, true, true, Some(3840 * 2160), None, None, vram_8gb).0.unwrap();
         let b_8_1440 = resolve_run_auto_stream_budget_res(true, true, true, Some(2560 * 1440), None, None, vram_8gb).0.unwrap();
         let b_8_1080 = resolve_run_auto_stream_budget_res(true, true, true, Some(1920 * 1080), None, None, vram_8gb).0.unwrap();
-        assert!(b_8_1080 > b_8_1440 && b_8_1440 > b_8_4k);
+        assert!(b_8_1080 > b_8_1440 && b_8_1440 >= b_8_4k && b_8_4k == 2400);
         assert_eq!(
             resolve_run_auto_stream_budget_res(true, true, true, Some(3840 * 2160), None, None, vram_12gb)
                 .0,

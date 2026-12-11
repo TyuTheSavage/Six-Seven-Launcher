@@ -2,7 +2,7 @@
 
 ## Overview
 - A Windows/Linux Launcher, that runs from a XBuild copy.
-- Windows support via Larp and MiniXS, plus Linux support via Larp.
+- Windows support via LARP, LARP-AMD, LARP-Intel, and MiniXS, plus Linux support via LARP.
 
 ## Features
 - Intuitive RustC launcher.
@@ -19,10 +19,13 @@
 - FSR3/4 Frame Generation with 2x multiplier.
 - More Upscalers and Frame Generators (Linux only for now).
 
+## Intel Features
+- Uses the Intel-specific LARP build and its Intel shader replacements.
+
 ## Usage
 - Use the latest release, run, point to correct paths, game runs.
 - You can also build it yourself, ALL the code is public in this repository.
-- The Windows build uses the local `larp`, `larp-amd`, and sibling `MiniXS` folders, Cargo's cached dependencies, Rust 1.98.1 plus the installed stable Rust toolchain, and the Windows SDK's DXC. It does not need network access.
+- The Windows build uses the local `larp`, `larp-amd`, `larp-intel`, and sibling `MiniXS` folders, Cargo's cached dependencies, Rust 1.98.1 plus the installed stable Rust toolchain, and the Windows SDK's DXC. It does not need network access.
 - Keep `Launcher\offline-runtime\` beside `Six-Seven Launcher.exe` when distributing or running it. The launcher installs runtime files from that bundle and does not download GitHub or SDL releases. SDL3 is optional; without a local `SDL3.dll`, SDL-only controller support is unavailable.
 
 ## Windows
@@ -31,6 +34,7 @@
 - AMD: ```%localappdata%\Six-Seven Launcher\Larp - AMD\```
 - NVIDIA: ```%localappdata%\Six-Seven Launcher\LARP\```
 - MiniXS: ```%localappdata%\Six-Seven Launcher\MiniXS\```
+- Intel: ```%localappdata%\Six-Seven Launcher\Larp-Intel\```
 
 ## Linux
 - This was tested in CachyOS x64 EAC.

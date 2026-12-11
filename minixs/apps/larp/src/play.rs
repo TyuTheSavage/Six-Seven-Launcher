@@ -299,9 +299,13 @@ static LIVE_FILE_PATH: OnceLock<PathBuf> = OnceLock::new();
 /// Active play session summary written into `LARP_LIVE_FILE` heartbeats.
 static LIVE_HEADER: OnceLock<String> = OnceLock::new();
 
-/// Returns `"MiniXS v2.1.0 (<short-sha>)"` compiled into this binary.
+/// Returns `"MiniXS v<version> (<short-sha>)"` compiled into this binary.
 pub fn build_stamp() -> String {
-    format!("MiniXS v2.1.0 ({})", env!("MINIXS_GIT_SHA"))
+    format!(
+        "MiniXS v{} ({})",
+        env!("MINIXS_VERSION"),
+        env!("MINIXS_GIT_SHA")
+    )
 }
 
 /// Applies `VICTORY_*` -> `LARP_*` translations for non-`play` invocations too.
@@ -338,21 +342,29 @@ fn apply_runtime_sdk_discovery() {
             dlss_candidates.push(dir.join("streamline"));
             dlss_candidates.push(dir.join("nvidia-sdk").join("Streamline").join("bin").join("x64"));
         }
+        if let Some(dlss) = std::env::var_os("LARP_DLSS_PATH").filter(|v| !v.is_empty()) {
+            dlss_candidates.push(PathBuf::from(dlss));
+        }
         if let Some(ref home) = vhome {
             dlss_candidates.push(home.join("nvidia-sdk").join("Streamline").join("bin").join("x64"));
         }
-        if let Some(found) = dlss_candidates.into_iter().find(|d| {
-            d.join("nvngx_dlss.dll").is_file()
-                || d.join("nvngx_dlssg.dll").is_file()
-                || d.join("sl.interposer.dll").is_file()
-        }) {
-            if is_unset("LARP_DLSS_PATH") {
+        if is_unset("LARP_DLSS_PATH") {
+            if let Some(found) = dlss_candidates.iter().find(|d| {
+                d.join("nvngx_dlss.dll").is_file()
+                    || d.join("nvngx_dlssg.dll").is_file()
+                    || d.join("sl.interposer.dll").is_file()
+            }) {
                 // SAFETY: invoked synchronously before worker threads read the environment.
-                unsafe { std::env::set_var("LARP_DLSS_PATH", &found) };
+                unsafe { std::env::set_var("LARP_DLSS_PATH", found) };
             }
-            if is_unset("LARP_STREAMLINE_DIR") && found.join("sl.interposer.dll").is_file() {
+        }
+        if is_unset("LARP_STREAMLINE_DIR") {
+            if let Some(found) = dlss_candidates
+                .iter()
+                .find(|d| d.join("sl.interposer.dll").is_file())
+            {
                 // SAFETY: invoked synchronously before worker threads read the environment.
-                unsafe { std::env::set_var("LARP_STREAMLINE_DIR", &found) };
+                unsafe { std::env::set_var("LARP_STREAMLINE_DIR", found) };
             }
         }
     }
@@ -393,8 +405,13 @@ pub fn prepare_before_logging(args: &PlayArgs) -> Result<PlayPlan> {
     apply_runtime_sdk_discovery();
 
     let log_dir = resolve_log_dir(&plan.updates, &base);
-    let log_path = open_unique_play_log(&log_dir, local_timestamp())
-        .with_context(|| format!("opening session log in {}", log_dir.display()))?;
+    let fallback_dir = std::env::temp_dir().join("minixs-logs");
+    let (log_path, log_fallback_note) =
+        open_play_log_with_fallback(&log_dir, &fallback_dir, local_timestamp())
+            .with_context(|| format!("opening session log in {}", log_dir.display()))?;
+    if let Some(note) = &log_fallback_note {
+        println!("{note}");
+    }
 
     let stamp = build_stamp();
     let console_label = if matches!(plan.console, Some(Console::SeriesS)) {
@@ -699,6 +716,15 @@ where
     let mut updates = translated;
     for (k, v) in explicit_set {
         updates.insert(k, v);
+    }
+
+    // Enable Launcher <-> F10 two-way settings sync by default for `MiniXS play`
+    // unless the caller explicitly sets `LARP_LAUNCHER_SYNC` (e.g. `=0` for
+    // locked CLI/benchmark runs).
+    if !has_non_empty(base_env, "LARP_LAUNCHER_SYNC")
+        && !has_non_empty(&updates, "LARP_LAUNCHER_SYNC")
+    {
+        updates.insert("LARP_LAUNCHER_SYNC".to_owned(), "1".to_owned());
     }
 
     // Resolve stream-budget: explicit `--stream-budget` or `LARP_STREAM_BUDGET`
@@ -1159,9 +1185,53 @@ fn open_unique_play_log_with(
     Ok(pid_fallback)
 }
 
+/// Returns the first component of `dir` (checking `dir` and its ancestors)
+/// that already exists on disk as a regular file instead of a directory.
+fn blocking_file_in_path(dir: &Path) -> Option<PathBuf> {
+    dir.ancestors()
+        .find(|p| !p.as_os_str().is_empty() && p.is_file())
+        .map(Path::to_path_buf)
+}
+
 fn open_unique_play_log(log_dir: &Path, ts: LocalTimestamp) -> std::io::Result<PathBuf> {
-    std::fs::create_dir_all(log_dir)?;
+    if let Err(err) = std::fs::create_dir_all(log_dir) {
+        if let Some(blocker) = blocking_file_in_path(log_dir) {
+            return Err(std::io::Error::new(
+                err.kind(),
+                format!(
+                    "cannot create log folder {} because {} exists as a file (rename or delete that file): {err}",
+                    log_dir.display(),
+                    blocker.display()
+                ),
+            ));
+        }
+        return Err(err);
+    }
     open_unique_play_log_with(log_dir, ts, larp_core::logging::open_log_file)
+}
+
+/// Opens a unique session log in `primary_dir`, falling back to `fallback_dir`
+/// (e.g. `%TEMP%\minixs-logs`) when `primary_dir` cannot be created or written
+/// (for instance `os error 183` when a stray file or broken symlink blocks
+/// `%LOCALAPPDATA%\victory\logs`).
+fn open_play_log_with_fallback(
+    primary_dir: &Path,
+    fallback_dir: &Path,
+    ts: LocalTimestamp,
+) -> std::io::Result<(PathBuf, Option<String>)> {
+    match open_unique_play_log(primary_dir, ts) {
+        Ok(path) => Ok((path, None)),
+        Err(primary_err) if fallback_dir != primary_dir => {
+            let path = open_unique_play_log(fallback_dir, ts)?;
+            let note = format!(
+                "play: warning: could not open session log in {} ({primary_err}); using fallback {}",
+                primary_dir.display(),
+                path.display()
+            );
+            Ok((path, Some(note)))
+        }
+        Err(err) => Err(err),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2220,7 +2290,10 @@ mod tests {
             auto_stream_budget_for_vram_rt_res(8u64 << 30, true, Some(2560 * 1440))
         );
         assert!(plan_1440.auto_stream_budget);
-        assert!(plan_1440.stream_budget > plan_4k.stream_budget);
+        // Both 1440p and 4K RT-On on an 8 GB startup estimate stay floored at 2400 MiB
+        // to avoid title stream-pool starvation (+0x2279daa).
+        assert!(plan_1440.stream_budget >= plan_4k.stream_budget);
+        assert_eq!(plan_4k.stream_budget, Some(2400));
 
         let TestCmd::Play(args_uw) = TestCli::parse_from([
             "MiniXS",
@@ -2362,11 +2435,57 @@ mod tests {
         assert_eq!(third, base.join("minixs-play-20261209-162704-3.log"));
         assert!(second.exists() && third.exists());
 
-        // If `log_dir` is a regular file, `create_dir_all` must fail immediately.
+        // If `log_dir` or an ancestor is a regular file, `create_dir_all` must fail
+        // immediately with a clear diagnostic naming the blocking file, while
+        // `open_play_log_with_fallback` recovers cleanly into the fallback dir.
         let file_as_dir = base.join("not-a-dir");
         std::fs::write(&file_as_dir, "blocker").unwrap();
-        assert!(open_unique_play_log(&file_as_dir, ts).is_err());
+        let err = open_unique_play_log(&file_as_dir, ts).unwrap_err();
+        assert!(err.to_string().contains("exists as a file"), "unexpected err: {err}");
+        let nested_under_file = file_as_dir.join("logs");
+        let nested_err = open_unique_play_log(&nested_under_file, ts).unwrap_err();
+        assert!(
+            nested_err.to_string().contains(&file_as_dir.display().to_string()),
+            "missing blocking ancestor path in err: {nested_err}"
+        );
+
+        let fallback_dir = base.join("fallback-logs");
+        let (recovered, note) = open_play_log_with_fallback(&file_as_dir, &fallback_dir, ts).unwrap();
+        assert!(recovered.starts_with(&fallback_dir));
+        assert!(recovered.exists());
+        assert!(note.as_deref().is_some_and(|n| n.contains("using fallback") && n.contains("exists as a file")));
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn build_stamp_uses_dynamic_version_without_double_v() {
+        let stamp = build_stamp();
+        assert!(stamp.starts_with("MiniXS v"), "unexpected stamp: {stamp}");
+        assert!(!stamp.starts_with("MiniXS vv"), "double v prefix: {stamp}");
+        assert!(stamp.contains(env!("MINIXS_VERSION")), "missing version: {stamp}");
+        assert!(stamp.contains(env!("MINIXS_GIT_SHA")), "missing sha: {stamp}");
+    }
+
+    #[test]
+    fn play_plan_enables_launcher_sync_by_default_and_respects_explicit_opt_out() {
+        let plan = build_play_plan_with_vram(&base_args(), &BTreeMap::new(), |_| None).expect("plan");
+        assert_eq!(
+            plan.updates.get("LARP_LAUNCHER_SYNC").map(String::as_str),
+            Some("1")
+        );
+
+        let mut env_off = BTreeMap::new();
+        env_off.insert("LARP_LAUNCHER_SYNC".to_owned(), "0".to_owned());
+        let plan_env_off = build_play_plan_with_vram(&base_args(), &env_off, |_| None).expect("plan");
+        assert!(!plan_env_off.updates.contains_key("LARP_LAUNCHER_SYNC"));
+
+        let mut args_off = base_args();
+        args_off.sets = vec!["LARP_LAUNCHER_SYNC=0".to_owned()];
+        let plan_set_off = build_play_plan_with_vram(&args_off, &BTreeMap::new(), |_| None).expect("plan");
+        assert_eq!(
+            plan_set_off.updates.get("LARP_LAUNCHER_SYNC").map(String::as_str),
+            Some("0")
+        );
     }
 }

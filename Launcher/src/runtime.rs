@@ -15,15 +15,18 @@ use tracing::{debug, info, warn};
 
 pub const NVIDIA_TAG: &str = env!("SIXSEVEN_NVIDIA_TAG");
 pub const AMD_TAG: &str = env!("SIXSEVEN_AMD_TAG");
+pub const INTEL_TAG: &str = env!("SIXSEVEN_INTEL_TAG");
 pub const MINIXS_TAG: &str = env!("SIXSEVEN_MINIXS_TAG");
 const NVIDIA_EXE: &[u8] = include_bytes!(env!("SIXSEVEN_NVIDIA_BIN"));
 const AMD_EXE: &[u8] = include_bytes!(env!("SIXSEVEN_AMD_BIN"));
+const INTEL_EXE: &[u8] = include_bytes!(env!("SIXSEVEN_INTEL_BIN"));
 const MINIXS_EXE: &[u8] = include_bytes!(env!("SIXSEVEN_MINIXS_BIN"));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Gpu {
     Nvidia,
     Amd,
+    Intel,
     MiniXS,
 }
 
@@ -32,6 +35,7 @@ impl Gpu {
         match self {
             Self::Nvidia => "NVIDIA · LARP",
             Self::Amd => "AMD · LARP-AMD",
+            Self::Intel => "Intel · LARP-Intel",
             Self::MiniXS => "MiniXS",
         }
     }
@@ -40,6 +44,7 @@ impl Gpu {
         match self {
             Self::Nvidia => NVIDIA_TAG,
             Self::Amd => AMD_TAG,
+            Self::Intel => INTEL_TAG,
             Self::MiniXS => MINIXS_TAG,
         }
     }
@@ -48,6 +53,7 @@ impl Gpu {
         match self {
             Self::Nvidia => NVIDIA_EXE,
             Self::Amd => AMD_EXE,
+            Self::Intel => INTEL_EXE,
             Self::MiniXS => MINIXS_EXE,
         }
     }
@@ -140,7 +146,7 @@ impl AppPaths {
         let logs = root.join("logs");
         fs::create_dir_all(&root).with_context(|| format!("create {}", root.display()))?;
         fs::create_dir_all(&logs).with_context(|| format!("create {}", logs.display()))?;
-        for gpu in [Gpu::Nvidia, Gpu::Amd, Gpu::MiniXS] {
+        for gpu in [Gpu::Nvidia, Gpu::Amd, Gpu::Intel, Gpu::MiniXS] {
             let profile = root.join(gpu_folder(gpu));
             fs::create_dir_all(&profile)?;
             if let Some(legacy_name) = legacy_gpu_folder(gpu) {
@@ -166,6 +172,7 @@ fn gpu_folder(gpu: Gpu) -> &'static str {
     match gpu {
         Gpu::Nvidia => "Larp",
         Gpu::Amd => "Larp-AMD",
+        Gpu::Intel => "Larp-Intel",
         Gpu::MiniXS => "MiniXS",
     }
 }
@@ -174,6 +181,7 @@ fn legacy_gpu_folder(gpu: Gpu) -> Option<&'static str> {
     match gpu {
         Gpu::Nvidia => Some("NVIDIA"),
         Gpu::Amd => Some("AMD"),
+        Gpu::Intel => None,
         Gpu::MiniXS => None,
     }
 }
@@ -598,6 +606,7 @@ fn install_runtime_package(
     let bundle = exe_dir.join("offline-runtime").join(match gpu {
         Gpu::Nvidia => "nvidia",
         Gpu::Amd => "amd",
+        Gpu::Intel => "intel",
         Gpu::MiniXS => "minixs",
     });
     let source_bin = bundle.join("bin");
@@ -685,6 +694,8 @@ fn dependency_gaps(profile: &Path, gpu: Gpu) -> Vec<String> {
         if !bin.join("mfg").join("MFGUnlocker.dll").is_file() {
             gaps.push("bin/mfg/MFGUnlocker.dll".to_owned());
         }
+    }
+    if matches!(gpu, Gpu::Intel | Gpu::MiniXS) {
         for name in ["nvngx_dlss.dll", "nvngx_dlssg.dll"] {
             if !bin.join("dlss").join(name).is_file() {
                 gaps.push(format!("bin/dlss/{name}"));
@@ -708,6 +719,10 @@ fn dependency_gaps(profile: &Path, gpu: Gpu) -> Vec<String> {
                 gaps.push(format!("bin/streamline/bin/x64/{name}"));
             }
         }
+    }
+    if gpu == Gpu::Intel && !folder_has_extension(&bin.join("shader-replace").join("intel"), "dxil")
+    {
+        gaps.push("bin/shader-replace/intel/*.dxil".to_owned());
     }
     if !folder_has_extension(&bin.join("shader-replace"), "dxil") {
         gaps.push("bin/shader-replace/*.dxil".to_owned());

@@ -375,7 +375,10 @@ impl Pending {
         let named: Vec<String> = self
             .shaders
             .iter()
-            .map(|s| format!("{} {} {}", s.stage, s.hash, entry_name(&s.container).unwrap_or("?")))
+            .map(|s| {
+                let name = s.container_bytes().and_then(|b| entry_name(&b).map(str::to_owned));
+                format!("{} {} {}", s.stage, s.hash, name.as_deref().unwrap_or("?"))
+            })
             .collect();
         named.join(", ")
     }
@@ -1868,6 +1871,7 @@ fn release_hold() {
         AVAILABLE.notify_all();
     }
     crate::drivercache::trim_now();
+    super::shed_dxil();
 }
 
 fn preload_active() -> bool {
@@ -3852,8 +3856,8 @@ mod tests {
         assert!(parse_drawn_pipeline_limit(Some("lots")).is_err());
     }
 
-    /// The card's memory guard trips at the layer's target, which keeps a
-    /// sixteenth of the budget (at least 256 MiB) free, and fails open when
+    /// The card's memory guard trips at the layer's target (`1/16` margin on `>= 7 GiB`
+    /// budgets, `1/32` min `160 MiB` on `< 7 GiB` budgets), and fails open when
     /// figures are unavailable or report a zero budget.
     #[test]
     fn drawn_vram_guard_trips_at_the_cards_target_and_fails_open_without_figures() {
@@ -3869,7 +3873,7 @@ mod tests {
         assert!(!drawn_vram_guard_trips(None));
         assert!(!drawn_vram_guard_trips(Some(crate::cardmem::Figures { budget: 0, system: 0, used: 0 })));
         let small = crate::cardmem::Figures { budget: 2 << 30, system: 2 << 30, used: 0 };
-        assert_eq!(small.target(), (2u64 << 30) - (256 << 20));
+        assert_eq!(small.target(), (2u64 << 30) - (160 << 20));
     }
 
     #[test]
@@ -4006,7 +4010,7 @@ mod tests {
             stage,
             hash: name.to_owned(),
             full_hash: *blake3::hash(name.as_bytes()).as_bytes(),
-            container: Vec::new(),
+            container: super::super::ContainerSlot::empty(),
             translated: OnceLock::new(),
             quad: OnceLock::new(),
             ambient: None,
@@ -4468,7 +4472,7 @@ mod tests {
             stage,
             hash: name.to_owned(),
             full_hash: *blake3::hash(name.as_bytes()).as_bytes(),
-            container: Vec::new(),
+            container: super::super::ContainerSlot::empty(),
             translated: OnceLock::new(),
             quad: OnceLock::new(),
             ambient: None,
