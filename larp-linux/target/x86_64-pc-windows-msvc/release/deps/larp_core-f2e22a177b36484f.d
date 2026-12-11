@@ -14,5 +14,4 @@ crates/larp-core/src/runinfo.rs:
 crates/larp-core/src/switch.rs:
 /home/tyuthesavage/Documents/larp/target/x86_64-pc-windows-msvc/release/build/larp-core-cbf09c9586e81ba4/out/locales.rs:
 
-# env-dep:CARGO_MANIFEST_DIR=/home/tyuthesavage/Documents/larp/crates/larp-core
 # env-dep:OUT_DIR=/home/tyuthesavage/Documents/larp/target/x86_64-pc-windows-msvc/release/build/larp-core-cbf09c9586e81ba4/out

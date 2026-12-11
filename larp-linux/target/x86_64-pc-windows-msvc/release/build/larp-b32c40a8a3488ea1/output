@@ -3,7 +3,7 @@ cargo:rerun-if-env-changed=LARP_COMMIT
 cargo:rerun-if-env-changed=LARP_BUILD
 cargo:rerun-if-changed=../../.git/HEAD
 cargo:rerun-if-changed=../../.git/logs/HEAD
-cargo:rustc-env=LARP_COMMIT_BUILT=9583b790ebb2
+cargo:rustc-env=LARP_COMMIT_BUILT=616b4395f154
 cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA
 cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA
 cargo:rustc-link-arg-bins=/DELAYLOAD:winmm.dll
@@ -13,6 +13,9 @@ cargo:rerun-if-changed=/home/tyuthesavage/Documents/larp/apps/larp/../../shaders
 cargo:rerun-if-changed=/home/tyuthesavage/Documents/larp/apps/larp/../../target/shader-replace
 cargo:rerun-if-env-changed=DXC
 cargo:rerun-if-env-changed=LARP_DXC_JOBS
+cargo:rerun-if-env-changed=PATH
+cargo:rerun-if-env-changed=PATHEXT
+cargo:rerun-if-changed=/usr/bin/dxc
 cargo:rerun-if-changed=/home/tyuthesavage/Documents/larp/apps/larp/../../shaders/replace/002e93a6cc2aa355.compute.hlsl
 cargo:rerun-if-changed=/home/tyuthesavage/Documents/larp/apps/larp/../../shaders/replace/002e93a6cc2aa355.compute.interface
 cargo:rerun-if-changed=/home/tyuthesavage/Documents/larp/apps/larp/../../shaders/replace/002e93a6cc2aa355.compute.views

@@ -4,8 +4,8 @@ set -euo pipefail
 LAUNCHER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LARP_SOURCE="${LARP_SOURCE:-$HOME/Documents/larp}"
 # Update these two values together for each Larp release.
-EXPECTED_LARP_COMMIT="9583b790ebb20a7156f4e5c223cc51347438efcb"
-LARP_RELEASE_TAG="linux-v1.3.0"
+EXPECTED_LARP_COMMIT="616b4395f154fcd0c8fc456225a0d1020d921add"
+LARP_RELEASE_TAG="linux-v1.3.1"
 LAUNCHER_ONLY=0
 LARP_BUILD_ARGS=()
 while (($#)); do
