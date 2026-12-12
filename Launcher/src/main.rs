@@ -518,6 +518,9 @@ fn gpu_card(
                         .on_hover_text("Loads the bundled MFG Unlocker from the MiniXS AppData profile. No download is needed.");
                         *settings_changed |= response.changed();
                     }
+                    let response = ui.checkbox(&mut settings.vi_radio_enabled, "Enable VI Radio ASI")
+                        .on_hover_text("Loads vi_radio.asi from the mods folder beside this runtime's bin folder using LARP's native ASI loader. The launcher temporarily disables only this ASI when unchecked.");
+                    *settings_changed |= response.changed();
                 });
             ui.add_space(6.0);
             if ui

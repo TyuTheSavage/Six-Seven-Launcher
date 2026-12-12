@@ -2,7 +2,7 @@ use std::{
     fs::{self, OpenOptions},
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     sync::{Arc, Mutex, mpsc::Sender},
     thread,
 };
@@ -39,12 +39,13 @@ const AMD_DEFAULT_OPTIONS: &str = "frame_rate = default\nstream_budget = default
 pub struct Settings {
     pub game_exe: Option<PathBuf>, pub console: ConsoleProfile, pub last_gpu: Option<Gpu>, pub storage_dir: Option<PathBuf>,
     pub amd_rx6000_fix: bool, pub nvidia_heap_fix: bool, pub nvidia_heap_mb: u32,
+    pub vi_radio_enabled: bool,
     pub nvidia_frame_rate: String, pub nvidia_stream_budget: String,
     pub amd_options_ini: String,
 }
 impl Default for Settings {
     fn default() -> Self { Self { game_exe: None, console: ConsoleProfile::default(), last_gpu: None, storage_dir: None,
-        amd_rx6000_fix: true, nvidia_heap_fix: false, nvidia_heap_mb: 2048,
+        amd_rx6000_fix: true, nvidia_heap_fix: false, nvidia_heap_mb: 2048, vi_radio_enabled: false,
         nvidia_frame_rate: "60".into(), nvidia_stream_budget: "default".into(),
         amd_options_ini: AMD_DEFAULT_OPTIONS.to_owned() } }
 }
@@ -153,6 +154,30 @@ pub fn launch(paths: AppPaths, game_exe: PathBuf, gpu: Gpu, console: ConsoleProf
     let larp_exe = root.join("bin/larp.exe");
     if !larp_exe.is_file() { bail!("Compiled Larp executable is missing at {}. Run build.sh in Launcher-Linux.", larp_exe.display()); }
     if !root.join("bin/shader-replace").is_dir() { bail!("Compiled shader replacement files are missing from {}.", root.display()); }
+    let mods_dir = root.join("mods");
+    fs::create_dir_all(&mods_dir)?;
+    let _radio_asi = prepare_vi_radio_asi(&mods_dir, settings.vi_radio_enabled)?;
+    let mut radio_backend = None;
+    if settings.vi_radio_enabled {
+        let asi = mods_dir.join("vi_radio.asi");
+        if !asi.is_file() { bail!("VI Radio is enabled, but {} is missing. Put vi_radio.asi in the runtime mods folder beside bin.", asi.display()); }
+        let backend = mods_dir.join("vi_radio_linux.py");
+        if !backend.is_file() { bail!("VI Radio is enabled on Linux, but {} is missing.", backend.display()); }
+        let child = Command::new("python3")
+            .arg(&backend)
+            .current_dir(&mods_dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .with_context(|| {
+                format!(
+                    "start VI Radio Linux backend with python3: {}",
+                    backend.display()
+                )
+            })?;
+        radio_backend = Some(BackendGuard(child));
+    }
     if gpu == Gpu::Amd { save_profile_configs(&paths, &settings)?; }
     let stamp = Local::now().format("%Y%m%d-%H%M%S").to_string();
     let run_log = paths.logs.join(format!("run-{stamp}.log"));
@@ -163,6 +188,8 @@ pub fn launch(paths: AppPaths, game_exe: PathBuf, gpu: Gpu, console: ConsoleProf
         .current_dir(&root).env("LARP_HOME", &paths.larp_data).env("LARP_LINUX_CONFIG", paths.config.join("linux.env"))
         .env("LARP_FRAME_RATE", frame_rate)
         .env("LARP_LOG", "info").stdout(Stdio::piped()).stderr(Stdio::piped());
+    if settings.vi_radio_enabled { command.env("VI_RADIO_LINUX_BRIDGE", "1"); }
+    else { command.env_remove("VI_RADIO_LINUX_BRIDGE"); }
     let stream_budget = if gpu == Gpu::Nvidia { settings.nvidia_stream_budget.trim().to_owned() } else { ini_value(&settings.amd_options_ini, "stream_budget").unwrap_or_default() };
     if !stream_budget.is_empty() && stream_budget != "default" { command.arg("--stream-budget").arg(stream_budget); }
     if gpu == Gpu::Amd && !settings.amd_rx6000_fix { command.env("LARP_HEAP_FIRST_LANE", "0"); }
@@ -176,8 +203,59 @@ pub fn launch(paths: AppPaths, game_exe: PathBuf, gpu: Gpu, console: ConsoleProf
     readers.push(stream_output(stderr, "err", events.clone(), log_file.clone()));
     let _ = events.send(UiEvent::Status(format!("{} · Preparing Proton and starting Larp", gpu.label())));
     let status = child.wait().context("wait for Larp process")?;
+    drop(radio_backend.take());
     for reader in readers { let _ = reader.join(); }
     if status.success() { Ok(()) } else { bail!("Linux runtime exited with {status}. Review {}", run_log.display()); }
+}
+
+fn prepare_vi_radio_asi(
+    mods_dir: &Path,
+    enabled: bool,
+) -> anyhow::Result<Option<DisabledRadioAsi>> {
+    let asi = mods_dir.join("vi_radio.asi");
+    let parked = mods_dir.join("vi_radio.asi.launcher-disabled");
+    if enabled {
+        if !asi.exists() && parked.exists() {
+            fs::rename(&parked, &asi)?;
+        }
+        if !asi.is_file() {
+            bail!(
+                "VI Radio is enabled, but {} is missing. Put vi_radio.asi in the runtime mods folder beside bin.",
+                asi.display()
+            );
+        }
+        Ok(None)
+    } else if asi.exists() {
+        if parked.exists() {
+            bail!(
+                "Cannot disable VI Radio because {} already exists; move that file out of the way first.",
+                parked.display()
+            );
+        }
+        fs::rename(&asi, &parked)
+            .with_context(|| format!("temporarily disable {}", asi.display()))?;
+        Ok(Some(DisabledRadioAsi { asi, parked }))
+    } else {
+        Ok(None)
+    }
+}
+
+struct DisabledRadioAsi {
+    asi: PathBuf,
+    parked: PathBuf,
+}
+impl Drop for DisabledRadioAsi {
+    fn drop(&mut self) {
+        let _ = fs::rename(&self.parked, &self.asi);
+    }
+}
+
+struct BackendGuard(Child);
+impl Drop for BackendGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 fn ini_value(text: &str, key: &str) -> Option<String> { text.lines().find_map(|line| { let (k,v)=line.split_once('=')?; if k.trim().eq_ignore_ascii_case(key) { Some(v.trim().to_owned()) } else { None } }) }

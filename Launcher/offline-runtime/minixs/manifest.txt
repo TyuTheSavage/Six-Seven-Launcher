@@ -1,2 +1,2 @@
 Six-Seven Launcher offline runtime
-minixs: MiniXS-4ee8517 (4ee8517)
+minixs: MiniXS-70f503f (70f503f)

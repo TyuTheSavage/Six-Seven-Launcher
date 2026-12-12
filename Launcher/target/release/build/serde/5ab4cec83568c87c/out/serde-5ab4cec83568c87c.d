@@ -1,0 +1,14 @@
+C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\target\release\build\serde/5ab4cec83568c87c\out\serde-5ab4cec83568c87c.d: C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\lib.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\integer128.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\mod.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\de.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\ser.rs C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\target\release\build\serde/67cca60f6c3e8b53\out/private.rs
+
+C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\target\release\build\serde/5ab4cec83568c87c\out\libserde-5ab4cec83568c87c.rlib: C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\lib.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\integer128.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\mod.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\de.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\ser.rs C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\target\release\build\serde/67cca60f6c3e8b53\out/private.rs
+
+C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\target\release\build\serde/5ab4cec83568c87c\out\libserde-5ab4cec83568c87c.rmeta: C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\lib.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\integer128.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\mod.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\de.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\ser.rs C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\target\release\build\serde/67cca60f6c3e8b53\out/private.rs
+
+C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\lib.rs:
+C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\integer128.rs:
+C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\mod.rs:
+C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\de.rs:
+C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\ser.rs:
+C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\target\release\build\serde/67cca60f6c3e8b53\out/private.rs:
+
+# env-dep:OUT_DIR=C:\\Users\\Tyu\\Documents\\Git\\Six-Seven-Launcher\\Launcher\\target\\release\\build\\serde/67cca60f6c3e8b53\\out

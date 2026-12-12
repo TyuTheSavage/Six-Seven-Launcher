@@ -484,6 +484,9 @@ fn gpu_card(
                 .on_hover_text("Leaves LARP's automatic detection enabled: the workaround is used on supported RX 6000 cards only.");
             *settings_changed |= response.changed();
         }
+        let response = ui.checkbox(&mut settings.vi_radio_enabled, "Enable VI Radio ASI")
+            .on_hover_text("Loads vi_radio.asi from the mods folder beside this runtime's bin folder and starts vi_radio_linux.py with python3. The launcher temporarily disables only this ASI when unchecked.");
+        *settings_changed |= response.changed();
         ui.add_space(10.0);
         if ui
             .add_enabled(

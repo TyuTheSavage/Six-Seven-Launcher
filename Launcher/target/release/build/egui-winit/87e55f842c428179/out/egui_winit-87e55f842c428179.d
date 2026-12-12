@@ -1,0 +1,10 @@
+C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\target\release\build\egui-winit/87e55f842c428179\out\egui_winit-87e55f842c428179.d: C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\lib.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\clipboard.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\safe_area.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\window_settings.rs
+
+C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\target\release\build\egui-winit/87e55f842c428179\out\libegui_winit-87e55f842c428179.rlib: C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\lib.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\clipboard.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\safe_area.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\window_settings.rs
+
+C:\Users\Tyu\Documents\Git\Six-Seven-Launcher\Launcher\target\release\build\egui-winit/87e55f842c428179\out\libegui_winit-87e55f842c428179.rmeta: C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\lib.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\clipboard.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\safe_area.rs C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\window_settings.rs
+
+C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\lib.rs:
+C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\clipboard.rs:
+C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\safe_area.rs:
+C:\Users\Tyu\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-winit-0.33.3\src\window_settings.rs:

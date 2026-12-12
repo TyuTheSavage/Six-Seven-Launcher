@@ -35,11 +35,13 @@
 - NVIDIA: ```%localappdata%\Six-Seven Launcher\LARP\```
 - MiniXS: ```%localappdata%\Six-Seven Launcher\MiniXS\```
 - Intel: ```%localappdata%\Six-Seven Launcher\Larp-Intel\```
+- Optional VI Radio ASI: put `vi_radio.asi` in the selected runtime's `mods` folder beside `bin` (for example `%LOCALAPPDATA%\Six-Seven Launcher\Larp\mods`). Turn on **Enable VI Radio ASI** in that launcher's card. The launcher uses LARP's native ASI loader and temporarily parks only `vi_radio.asi` while the option is off.
 
 ## Linux
 - This was tested in CachyOS x64 EAC.
 - You need Steam and Steam ```Proton Experimental installed```.
 - You also need ```umu-run``` and ```winetricks```.
+- Optional VI Radio ASI: put `vi_radio.asi` and `vi_radio_linux.py` in `Launcher-Linux/runtime/larp/mods`, beside `bin`. Turn on **Enable VI Radio ASI** in the GPU card; the launcher uses LARP's ASI loader, starts the Python helper with `python3`, and enables the Linux bridge. It stops the helper when the game closes. Python dependencies remain a separate install.
 
 ## Known Issues
 - Poor performance randomly until restarting the game.

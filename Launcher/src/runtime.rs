@@ -108,6 +108,7 @@ pub struct Settings {
     pub nvidia_heap_mb: u32,
     pub minixs_nvidia_heap_fix: bool,
     pub minixs_mfg_unlocker: bool,
+    pub vi_radio_enabled: bool,
     pub nvidia_frame_rate: String,
     pub nvidia_stream_budget: String,
     pub amd_options_ini: String,
@@ -124,6 +125,7 @@ impl Default for Settings {
             nvidia_heap_mb: 2048,
             minixs_nvidia_heap_fix: false,
             minixs_mfg_unlocker: false,
+            vi_radio_enabled: false,
             nvidia_frame_rate: "60".into(),
             nvidia_stream_budget: "default".into(),
             amd_options_ini: AMD_DEFAULT_OPTIONS.to_owned(),
@@ -299,6 +301,9 @@ pub fn launch(
     });
     install_compiled_engine(gpu, &engine_exe)?;
     install_runtime_package(&profile, gpu, &events)?;
+    let mods_dir = profile.join("mods");
+    fs::create_dir_all(&mods_dir)?;
+    let _radio_asi = prepare_vi_radio_asi(&mods_dir, settings.vi_radio_enabled)?;
     if gpu == Gpu::Amd {
         write_profile_config(&profile.join("options.ini"), &settings.amd_options_ini)?;
     }
@@ -479,6 +484,48 @@ pub fn launch(
             status,
             run_log.display()
         );
+    }
+}
+
+fn prepare_vi_radio_asi(
+    mods_dir: &Path,
+    enabled: bool,
+) -> anyhow::Result<Option<DisabledRadioAsi>> {
+    let asi = mods_dir.join("vi_radio.asi");
+    let parked = mods_dir.join("vi_radio.asi.launcher-disabled");
+    if enabled {
+        if !asi.exists() && parked.exists() {
+            fs::rename(&parked, &asi)?;
+        }
+        if !asi.is_file() {
+            bail!(
+                "VI Radio is enabled, but {} is missing. Put vi_radio.asi in the runtime mods folder beside bin.",
+                asi.display()
+            );
+        }
+        Ok(None)
+    } else if asi.exists() {
+        if parked.exists() {
+            bail!(
+                "Cannot disable VI Radio because {} already exists; move that file out of the way first.",
+                parked.display()
+            );
+        }
+        fs::rename(&asi, &parked)
+            .with_context(|| format!("temporarily disable {}", asi.display()))?;
+        Ok(Some(DisabledRadioAsi { asi, parked }))
+    } else {
+        Ok(None)
+    }
+}
+
+struct DisabledRadioAsi {
+    asi: PathBuf,
+    parked: PathBuf,
+}
+impl Drop for DisabledRadioAsi {
+    fn drop(&mut self) {
+        let _ = fs::rename(&self.parked, &self.asi);
     }
 }
 
