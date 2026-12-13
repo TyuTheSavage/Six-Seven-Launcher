@@ -6,6 +6,7 @@
 
 # Launcher Linux
 /Launcher-Linux/Launcher-Linux
+/Launcher-Linux/target
 
 # LARP Linux
 /larp-linux/target/release/

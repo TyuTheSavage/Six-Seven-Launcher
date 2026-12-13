@@ -226,7 +226,7 @@ impl eframe::App for LauncherApp {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
-                            egui::RichText::new("v4.21 Linux")
+                            egui::RichText::new("v4.30 Linux")
                                 .color(egui::Color32::from_rgb(160, 174, 197)),
                         );
                     });
@@ -303,6 +303,17 @@ impl eframe::App for LauncherApp {
                         let _ = runtime::save_settings(&self.paths, &self.settings);
                     }
                 });
+                ui.add_space(4.0);
+                let radio_response = ui.checkbox(
+                    &mut self.settings.vi_radio_enabled,
+                    "Enable Spotify Radio",
+                )
+                .on_hover_text("Global setting: applies to both NVIDIA (LARP) and AMD (LARP-AMD) launches, regardless of the selected Series S/X profile.");
+                if radio_response.changed() {
+                    if let Err(error) = runtime::save_settings(&self.paths, &self.settings) {
+                        warn!(%error, "could not save Spotify Radio setting");
+                    }
+                }
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
@@ -484,9 +495,6 @@ fn gpu_card(
                 .on_hover_text("Leaves LARP's automatic detection enabled: the workaround is used on supported RX 6000 cards only.");
             *settings_changed |= response.changed();
         }
-        let response = ui.checkbox(&mut settings.vi_radio_enabled, "Enable VI Radio ASI")
-            .on_hover_text("Loads vi_radio.asi from the mods folder beside this runtime's bin folder and starts vi_radio_linux.py with python3. The launcher temporarily disables only this ASI when unchecked.");
-        *settings_changed |= response.changed();
         ui.add_space(10.0);
         if ui
             .add_enabled(

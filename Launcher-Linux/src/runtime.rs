@@ -253,6 +253,22 @@ impl Drop for DisabledRadioAsi {
 struct BackendGuard(Child);
 impl Drop for BackendGuard {
     fn drop(&mut self) {
+        // SIGINT is the process-level equivalent of Ctrl+C. The Python helper
+        // catches it as KeyboardInterrupt and runs its finally cleanup to
+        // restore Spotify routing and unload its virtual sink.
+        let pid = self.0.id().to_string();
+        let _ = Command::new("kill").arg("-INT").arg(pid).status();
+
+        // Give the helper time to finish its cleanup. Keep a hard-stop fallback
+        // in case it is stuck or has already stopped responding.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            match self.0.try_wait() {
+                Ok(Some(_)) => return,
+                Ok(None) => thread::sleep(std::time::Duration::from_millis(50)),
+                Err(_) => break,
+            }
+        }
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
