@@ -1,2 +1,0 @@
-Six-Seven Launcher offline runtime
-nvidia: v1.3.1 (01a5913403c77f5f86823079791e963f92998daf)
