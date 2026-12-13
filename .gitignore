@@ -1,0 +1,13 @@
+# Launcher (Windows)
+/Launcher/build/
+/Launcher/offline-runtime/
+/Launcher/target/release/
+/Launcher/Six-Seven Launcher.exe
+
+# Launcher Linux
+/Launcher-Linux/runtime/
+/Launcher-Linux/Launcher-Linux
+
+# LARP Linux
+/larp-linux/target/release/
+/larp-linux/target/x86_64-pc-windows-msvc/

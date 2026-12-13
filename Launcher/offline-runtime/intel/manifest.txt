@@ -1,2 +1,2 @@
 Six-Seven Launcher offline runtime
-intel: intel-70f503f4decc (70f503f4decc)
+intel: intel-6a26449b3aec (6a26449b3aec)

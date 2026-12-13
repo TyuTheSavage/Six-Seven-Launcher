@@ -14,6 +14,7 @@ $nvidiaTag = 'v1.3.1'
 $amdTag = 'amd-v1.3.1'
 $buildRoot = Join-Path $env:TEMP 'SixSevenLauncherBuild\4.00'
 $dxcRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+$radioRepo = Join-Path $sourceRoot '..\tactu\GTA-VI-Spotify-Radio'
 
 function Get-SourceMetadata([string]$Repo, [string]$Name, [string]$Commit) {
     if (-not (Test-Path -LiteralPath (Join-Path $Repo 'Cargo.toml'))) {
@@ -87,6 +88,16 @@ $amdExe = Invoke-LarpBuild 'amd' $amdRepo $amd.Commit $amdTag
 $intelExe = Invoke-LarpBuild 'intel' $intelRepo $intel.Commit $intelTag
 $miniXsExe = Invoke-MiniXSBuild $miniXsRepo $miniXsCommit
 
+$radioManifest = Join-Path $radioRepo 'asi\Cargo.toml'
+if (-not (Test-Path -LiteralPath $radioManifest)) { throw "VI Radio source not found: $radioManifest" }
+$radioTarget = Join-Path $buildRoot 'target\vi-radio'
+$env:CARGO_TARGET_DIR = $radioTarget
+Write-Host "Compiling VI Radio ASI from $radioManifest"
+& cargo build --offline --release --locked --manifest-path $radioManifest
+if ($LASTEXITCODE -ne 0) { throw 'VI Radio ASI compilation failed.' }
+$radioDll = Join-Path $radioTarget 'release\vi_radio.dll'
+if (-not (Test-Path -LiteralPath $radioDll -PathType Leaf)) { throw "VI Radio build did not produce vi_radio.dll: $radioDll" }
+
 $offlineRuntimeSource = Join-Path $launcherRoot '..\Launcher-Linux\runtime\larp\bin'
 $offlineRuntime = Join-Path $launcherRoot 'offline-runtime'
 foreach ($required in @('D3D12\D3D12Core.dll', 'D3D12\d3d12SDKLayers.dll', 'fsr\amd_fidelityfx_loader_dx12.dll', 'fsr\amd_fidelityfx_upscaler_dx12.dll', 'fsr\amd_fidelityfx_framegeneration_dx12.dll', 'shader-replace')) {
@@ -136,6 +147,7 @@ foreach ($entry in @(@{ Name = 'nvidia'; Tag = $nvidiaTag; Commit = $nvidia.Comm
 $mfgBundle = Join-Path $offlineRuntimeMiniXS 'mfg'
 New-Item -ItemType Directory -Force -Path $mfgBundle | Out-Null
 Copy-Item -LiteralPath $savedMfg -Destination (Join-Path $mfgBundle 'MFGUnlocker.dll') -Force
+Copy-Item -LiteralPath $radioDll -Destination (Join-Path $offlineRuntime 'vi_radio.asi') -Force
 $streamlineSource = Join-Path $launcherRoot '..\.DLSS\Streamline'
 $requiredStreamline = @('sl.interposer.dll', 'sl.common.dll', 'sl.dlss.dll', 'sl.dlss_g.dll', 'sl.reflex.dll', 'sl.pcl.dll', 'nvngx_dlss.dll', 'nvngx_dlssg.dll')
 foreach ($file in $requiredStreamline) {

@@ -656,6 +656,22 @@ fn install_runtime_package(
         Gpu::Intel => "intel",
         Gpu::MiniXS => "minixs",
     });
+    let radio_asi_source = exe_dir.join("offline-runtime").join("vi_radio.asi");
+    if !radio_asi_source.is_file() {
+        bail!(
+            "Bundled VI Radio ASI is missing: {}",
+            radio_asi_source.display()
+        );
+    }
+    let mods_dir = profile.join("mods");
+    let radio_asi = mods_dir.join("vi_radio.asi");
+    let parked_radio_asi = mods_dir.join("vi_radio.asi.launcher-disabled");
+    if !radio_asi.exists() && !parked_radio_asi.exists() {
+        fs::create_dir_all(&mods_dir)?;
+        fs::copy(&radio_asi_source, &radio_asi)
+            .with_context(|| format!("install bundled VI Radio ASI at {}", radio_asi.display()))?;
+        info!(runtime = gpu.label(), path = %radio_asi.display(), "installed bundled VI Radio ASI");
+    }
     let source_bin = bundle.join("bin");
     let manifest = fs::read_to_string(bundle.join("manifest.txt"))
         .context("offline runtime manifest is missing from the bundled runtime")?;

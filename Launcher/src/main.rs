@@ -200,7 +200,7 @@ impl eframe::App for LauncherApp {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
-                            egui::RichText::new("v4.21")
+                            egui::RichText::new("v4.30")
                                 .color(egui::Color32::from_rgb(160, 174, 197)),
                         );
                     });
@@ -287,6 +287,11 @@ impl eframe::App for LauncherApp {
                         ui.add_space(6.0);
                         let mut launch_requested = None;
                         let mut settings_changed = false;
+                        let response = ui
+                            .checkbox(&mut self.settings.vi_radio_enabled, "Enable Spotify Radio")
+                            .on_hover_text("Uses the bundled VI Radio mod in the selected runtime's mods folder. This global setting applies to NVIDIA, AMD, Intel, and MiniXS.");
+                        settings_changed |= response.changed();
+                        ui.add_space(8.0);
                         ui.columns(2, |columns| {
                             gpu_card(
                                 &mut columns[0],
@@ -518,9 +523,6 @@ fn gpu_card(
                         .on_hover_text("Loads the bundled MFG Unlocker from the MiniXS AppData profile. No download is needed.");
                         *settings_changed |= response.changed();
                     }
-                    let response = ui.checkbox(&mut settings.vi_radio_enabled, "Enable VI Radio ASI")
-                        .on_hover_text("Loads vi_radio.asi from the mods folder beside this runtime's bin folder using LARP's native ASI loader. The launcher temporarily disables only this ASI when unchecked.");
-                    *settings_changed |= response.changed();
                 });
             ui.add_space(6.0);
             if ui
