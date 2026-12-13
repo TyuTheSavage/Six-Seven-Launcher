@@ -111,8 +111,10 @@ $offlineRuntimeIntel = Join-Path $offlineRuntime 'intel\bin'
 $offlineRuntimeMiniXS = Join-Path $offlineRuntime 'minixs\bin'
 $savedSdl = Join-Path $buildRoot 'assets\SDL3.dll'
 $savedMfg = Join-Path $buildRoot 'assets\MiniXS\mfg\MFGUnlocker.dll'
+$savedRadioToml = Join-Path $buildRoot 'assets\vi_radio.toml'
 $oldSdl = Join-Path $offlineRuntimeNvidia 'SDL3.dll'
 $oldMfg = Join-Path $offlineRuntimeMiniXS 'mfg\MFGUnlocker.dll'
+$oldRadioToml = Join-Path $offlineRuntime 'vi_radio.toml'
 if (Test-Path -LiteralPath $oldSdl) {
     New-Item -ItemType Directory -Force -Path (Split-Path $savedSdl -Parent) | Out-Null
     Copy-Item -LiteralPath $oldSdl -Destination $savedSdl -Force
@@ -122,6 +124,10 @@ if (-not (Test-Path -LiteralPath $oldMfg -PathType Leaf)) {
 }
 New-Item -ItemType Directory -Force -Path (Split-Path $savedMfg -Parent) | Out-Null
 Copy-Item -LiteralPath $oldMfg -Destination $savedMfg -Force
+if (Test-Path -LiteralPath $oldRadioToml -PathType Leaf) {
+    New-Item -ItemType Directory -Force -Path (Split-Path $savedRadioToml -Parent) | Out-Null
+    Copy-Item -LiteralPath $oldRadioToml -Destination $savedRadioToml -Force
+}
 if (Test-Path -LiteralPath $offlineRuntime) { Remove-Item -LiteralPath $offlineRuntime -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $offlineRuntimeNvidia, $offlineRuntimeAmd, $offlineRuntimeIntel, $offlineRuntimeMiniXS | Out-Null
 foreach ($destination in @($offlineRuntimeNvidia, $offlineRuntimeAmd, $offlineRuntimeIntel, $offlineRuntimeMiniXS)) {
@@ -148,6 +154,9 @@ $mfgBundle = Join-Path $offlineRuntimeMiniXS 'mfg'
 New-Item -ItemType Directory -Force -Path $mfgBundle | Out-Null
 Copy-Item -LiteralPath $savedMfg -Destination (Join-Path $mfgBundle 'MFGUnlocker.dll') -Force
 Copy-Item -LiteralPath $radioDll -Destination (Join-Path $offlineRuntime 'vi_radio.asi') -Force
+if (Test-Path -LiteralPath $savedRadioToml -PathType Leaf) {
+    Copy-Item -LiteralPath $savedRadioToml -Destination (Join-Path $offlineRuntime 'vi_radio.toml') -Force
+}
 $streamlineSource = Join-Path $launcherRoot '..\.DLSS\Streamline'
 $requiredStreamline = @('sl.interposer.dll', 'sl.common.dll', 'sl.dlss.dll', 'sl.dlss_g.dll', 'sl.reflex.dll', 'sl.pcl.dll', 'nvngx_dlss.dll', 'nvngx_dlssg.dll')
 foreach ($file in $requiredStreamline) {

@@ -666,6 +666,14 @@ fn install_runtime_package(
     let mods_dir = profile.join("mods");
     let radio_asi = mods_dir.join("vi_radio.asi");
     let parked_radio_asi = mods_dir.join("vi_radio.asi.launcher-disabled");
+    let radio_toml_source = exe_dir.join("offline-runtime").join("vi_radio.toml");
+    if radio_toml_source.is_file() {
+        fs::create_dir_all(&mods_dir)?;
+        let radio_toml = mods_dir.join("vi_radio.toml");
+        fs::copy(&radio_toml_source, &radio_toml)
+            .with_context(|| format!("install VI Radio settings at {}", radio_toml.display()))?;
+        info!(runtime = gpu.label(), path = %radio_toml.display(), "installed bundled VI Radio settings");
+    }
     if !radio_asi.exists() && !parked_radio_asi.exists() {
         fs::create_dir_all(&mods_dir)?;
         fs::copy(&radio_asi_source, &radio_asi)
