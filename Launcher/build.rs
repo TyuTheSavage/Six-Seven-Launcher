@@ -54,8 +54,8 @@ fn main() {
             .set("OriginalFilename", "Six-Seven Launcher.exe")
             .set("CompanyName", "TyuTheSavage")
             .set("LegalCopyright", "Copyright © TyuTheSavage")
-            .set_version_info(winres::VersionInfo::FILEVERSION, 0x0004_001E_0000_0000)
-            .set_version_info(winres::VersionInfo::PRODUCTVERSION, 0x0004_001E_0000_0000);
+            .set_version_info(winres::VersionInfo::FILEVERSION, 0x0004_001F_0000_0000)
+            .set_version_info(winres::VersionInfo::PRODUCTVERSION, 0x0004_001F_0000_0000);
         resource
             .compile()
             .expect("failed to add the launcher icon/version resource");

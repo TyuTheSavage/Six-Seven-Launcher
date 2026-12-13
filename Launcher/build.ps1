@@ -1,4 +1,6 @@
-param()
+param(
+    [switch]$LauncherOnly
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -20,6 +22,17 @@ function Get-SourceMetadata([string]$Repo, [string]$Name, [string]$Commit) {
         throw "$Name source repository not found: $Repo"
     }
     return @{ Commit = $Commit }
+}
+
+function Get-BuiltRuntimeMetadata([string]$Name) {
+    $manifestPath = Join-Path $launcherRoot "offline-runtime\$Name\manifest.txt"
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+        throw "Built runtime manifest not found: $manifestPath. Run .\build.ps1 without -LauncherOnly first."
+    }
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw
+    $pattern = "(?m)^$([regex]::Escape($Name)):[ \t]*(\S+)[ \t]+\(([^)]+)\)"
+    if ($manifest -notmatch $pattern) { throw "Could not read the $Name build tag and commit from $manifestPath." }
+    return @{ Tag = $Matches[1]; Commit = $Matches[2] }
 }
 
 function Find-Dxc {
@@ -61,31 +74,65 @@ function Invoke-MiniXSBuild([string]$Source, [string]$Commit) {
 }
 
 New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
-$nvidia = Get-SourceMetadata $nvidiaRepo 'NVIDIA LARP' $nvidiaCommit
-$amd = Get-SourceMetadata $amdRepo 'AMD LARP' $amdCommit
-$intelCommit = (& git -c "safe.directory=$intelRepo" -C $intelRepo rev-parse --short=12 HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or -not $intelCommit) { throw "Could not read the Intel LARP Git revision: $intelRepo" }
-$intel = Get-SourceMetadata $intelRepo 'Intel LARP' $intelCommit
-$intelTag = "intel-$intelCommit"
-$miniXsCommit = (& git -c "safe.directory=$miniXsRepo" -C $miniXsRepo rev-parse --short=7 HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or -not $miniXsCommit) { throw "Could not read the MiniXS Git revision: $miniXsRepo" }
-Write-Host "NVIDIA source commit: $($nvidia.Commit)"
-Write-Host "AMD source commit:    $($amd.Commit)"
-Write-Host "Intel source commit:  $($intel.Commit)"
-Write-Host "MiniXS source commit:  $miniXsCommit"
+if ($LauncherOnly) {
+    $nvidia = Get-BuiltRuntimeMetadata 'nvidia'
+    $amd = Get-BuiltRuntimeMetadata 'amd'
+    $intel = Get-BuiltRuntimeMetadata 'intel'
+    $miniXs = Get-BuiltRuntimeMetadata 'minixs'
+    $nvidiaTag = $nvidia.Tag
+    $amdTag = $amd.Tag
+    $intelTag = $intel.Tag
+    $miniXsTag = $miniXs.Tag
+}
+else {
+    $nvidia = Get-SourceMetadata $nvidiaRepo 'NVIDIA LARP' $nvidiaCommit
+    $amd = Get-SourceMetadata $amdRepo 'AMD LARP' $amdCommit
+    $intelCommit = (& git -c "safe.directory=$intelRepo" -C $intelRepo rev-parse --short=12 HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $intelCommit) { throw "Could not read the Intel LARP Git revision: $intelRepo" }
+    $intel = Get-SourceMetadata $intelRepo 'Intel LARP' $intelCommit
+    $intelTag = "intel-$intelCommit"
+    $miniXsCommit = (& git -c "safe.directory=$miniXsRepo" -C $miniXsRepo rev-parse --short=7 HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $miniXsCommit) { throw "Could not read the MiniXS Git revision: $miniXsRepo" }
+    $miniXs = @{ Commit = $miniXsCommit }
+    $miniXsTag = "MiniXS-$miniXsCommit"
+}
+Write-Host "NVIDIA runtime commit: $($nvidia.Commit)"
+Write-Host "AMD runtime commit:    $($amd.Commit)"
+Write-Host "Intel runtime commit:  $($intel.Commit)"
+Write-Host "MiniXS runtime commit:  $($miniXs.Commit)"
 
-$installedToolchains = & rustup toolchain list
-if ($LASTEXITCODE -ne 0 -or -not ($installedToolchains -match '(^|\s)stable(-|\s|$)')) {
-    throw 'The stable Rust toolchain must already be installed for this offline build.'
+if ($LauncherOnly) {
+    $env:RUSTUP_TOOLCHAIN = 'stable'
+    $nvidiaExe = Join-Path $buildRoot "target\nvidia-$($nvidia.Commit)\release\larp.exe"
+    $amdExe = Join-Path $buildRoot "target\amd-$($amd.Commit)\release\larp.exe"
+    $intelExe = Join-Path $buildRoot "target\intel-$($intel.Commit)\release\larp.exe"
+    $miniXsExe = Join-Path $env:TEMP "SixSevenLauncherBuild\MiniXS-$($miniXs.Commit)\release\MiniXS.exe"
+    foreach ($entry in @(
+        @{ Name = 'NVIDIA LARP'; Path = $nvidiaExe },
+        @{ Name = 'AMD LARP'; Path = $amdExe },
+        @{ Name = 'Intel LARP'; Path = $intelExe },
+        @{ Name = 'MiniXS'; Path = $miniXsExe }
+    )) {
+        if (-not (Test-Path -LiteralPath $entry.Path -PathType Leaf)) {
+            throw "Prebuilt $($entry.Name) executable is missing: $($entry.Path). Run .\build.ps1 without -LauncherOnly first."
+        }
+    }
+    Write-Host 'Using existing runtime builds; skipping runtime and offline-runtime builds.'
 }
-if (-not ($installedToolchains -match '(^|\s)1\.98\.1(-|\s|$)')) {
-    throw 'The Rust 1.98.1 toolchain required by MiniXS must already be installed for this offline build.'
-}
-$env:RUSTUP_TOOLCHAIN = 'stable'
-$nvidiaExe = Invoke-LarpBuild 'nvidia' $nvidiaRepo $nvidia.Commit $nvidiaTag
-$amdExe = Invoke-LarpBuild 'amd' $amdRepo $amd.Commit $amdTag
-$intelExe = Invoke-LarpBuild 'intel' $intelRepo $intel.Commit $intelTag
-$miniXsExe = Invoke-MiniXSBuild $miniXsRepo $miniXsCommit
+else {
+    $installedToolchains = & rustup toolchain list
+    if ($LASTEXITCODE -ne 0 -or -not ($installedToolchains -match '(^|\s)stable(-|\s|$)')) {
+        throw 'The stable Rust toolchain must already be installed for this offline build.'
+    }
+    if (-not ($installedToolchains -match '(^|\s)1\.98\.1(-|\s|$)')) {
+        throw 'The Rust 1.98.1 toolchain required by MiniXS must already be installed for this offline build.'
+    }
+    $env:RUSTUP_TOOLCHAIN = 'stable'
+    $nvidiaExe = Invoke-LarpBuild 'nvidia' $nvidiaRepo $nvidia.Commit $nvidiaTag
+    $amdExe = Invoke-LarpBuild 'amd' $amdRepo $amd.Commit $amdTag
+    $intelExe = Invoke-LarpBuild 'intel' $intelRepo $intel.Commit $intelTag
+    $miniXsExe = Invoke-MiniXSBuild $miniXsRepo $miniXs.Commit
+    $miniXsTag = "MiniXS-$($miniXs.Commit)"
 
 $offlineRuntimeSource = Join-Path $launcherRoot '..\Launcher-Linux\runtime\larp\bin'
 $offlineRuntime = Join-Path $launcherRoot 'offline-runtime'
@@ -171,6 +218,7 @@ foreach ($destination in @($offlineRuntimeNvidia, $offlineRuntimeIntel, $offline
         Copy-Item -LiteralPath (Join-Path $streamlineSource "bin\x64\$file") -Destination $dlssRuntime -Force
     }
 }
+}
 
 $env:SIXSEVEN_NVIDIA_BIN = $nvidiaExe
 $env:SIXSEVEN_AMD_BIN = $amdExe
@@ -179,9 +227,13 @@ $env:SIXSEVEN_AMD_TAG = $amdTag
 $env:SIXSEVEN_INTEL_BIN = $intelExe
 $env:SIXSEVEN_INTEL_TAG = $intelTag
 $env:SIXSEVEN_MINIXS_BIN = $miniXsExe
-$env:SIXSEVEN_MINIXS_TAG = "MiniXS-$miniXsCommit"
+$env:SIXSEVEN_MINIXS_TAG = $miniXsTag
 $env:CARGO_TARGET_DIR = Join-Path $buildRoot 'target\launcher'
-Write-Host 'Compiling the Six-Seven Launcher GUI and embedding the source-built LARP, LARP-AMD, LARP-Intel, and MiniXS runtimes.'
+if ($LauncherOnly) {
+    Write-Host 'Compiling the Six-Seven Launcher GUI using existing LARP, LARP-AMD, LARP-Intel, and MiniXS builds.'
+} else {
+    Write-Host 'Compiling the Six-Seven Launcher GUI and embedding the source-built LARP, LARP-AMD, LARP-Intel, and MiniXS runtimes.'
+}
 & cargo build --offline --release --locked --manifest-path (Join-Path $launcherRoot 'Cargo.toml')
 if ($LASTEXITCODE -ne 0) { throw 'Six-Seven Launcher compilation failed.' }
 
