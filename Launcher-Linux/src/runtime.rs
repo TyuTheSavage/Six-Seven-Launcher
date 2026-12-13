@@ -143,7 +143,7 @@ pub fn save_profile_configs(paths: &AppPaths, settings: &Settings) -> anyhow::Re
 }
 
 #[derive(Debug)]
-pub enum UiEvent { Status(String), Log(String), Finished { gpu: Gpu, result: Result<(), String> } }
+pub enum UiEvent { Status(String), Log(String), Started { gpu: Gpu, console: ConsoleProfile }, Finished { gpu: Gpu, result: Result<(), String> } }
 
 pub fn launch(paths: AppPaths, game_exe: PathBuf, gpu: Gpu, console: ConsoleProfile, settings: Settings, events: Sender<UiEvent>) -> anyhow::Result<()> {
     if !game_exe.is_file() { bail!("The saved game executable is missing: {}", game_exe.display()); }
@@ -195,6 +195,7 @@ pub fn launch(paths: AppPaths, game_exe: PathBuf, gpu: Gpu, console: ConsoleProf
     if gpu == Gpu::Amd && !settings.amd_rx6000_fix { command.env("LARP_HEAP_FIRST_LANE", "0"); }
     info!(gpu = gpu.label(), source = NVIDIA_TAG, game = %game_exe.display(), runtime = %root.display(), data = %paths.larp_data.display(), "launching Larp through Linux Proton runtime");
     let mut child = command.spawn().context("start Linux Larp setup and runtime")?;
+    let _ = events.send(UiEvent::Started { gpu, console });
     let log_file = Arc::new(Mutex::new(OpenOptions::new().create(true).append(true).open(&run_log)?));
     let mut readers = Vec::new();
     let stdout = child.stdout.take().unwrap();

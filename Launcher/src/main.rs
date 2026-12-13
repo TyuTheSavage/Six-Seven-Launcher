@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod discord_ipc;
+mod presence;
 mod runtime;
 
 use std::{
@@ -75,6 +77,7 @@ struct LauncherApp {
     status: String,
     log_lines: Vec<String>,
     log_file: String,
+    presence: presence::Presence,
 }
 
 impl LauncherApp {
@@ -96,6 +99,7 @@ impl LauncherApp {
             busy: false,
             status: format!("Ready · {game}"),
             log_lines: Vec::new(),
+            presence: presence::Presence::new(),
         }
     }
 
@@ -145,6 +149,9 @@ impl LauncherApp {
         while let Ok(event) = self.events_rx.try_recv() {
             match event {
                 UiEvent::Status(value) => self.status = value,
+                UiEvent::Started { gpu, console } => {
+                    self.presence.game(gpu.label(), gpu.tag(), console.as_arg());
+                }
                 UiEvent::Log(value) => {
                     self.log_lines.push(value);
                     if self.log_lines.len() > 300 {
@@ -152,6 +159,7 @@ impl LauncherApp {
                     }
                 }
                 UiEvent::Finished { gpu, result } => {
+                    self.presence.idle();
                     self.busy = false;
                     match result {
                         Ok(()) => self.status = format!("{} finished.", gpu.label()),

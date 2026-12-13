@@ -250,6 +250,10 @@ pub fn save_settings(paths: &AppPaths, settings: &Settings) -> anyhow::Result<()
 pub enum UiEvent {
     Status(String),
     Log(String),
+    Started {
+        gpu: Gpu,
+        console: ConsoleProfile,
+    },
     Finished {
         gpu: Gpu,
         result: Result<(), String>,
@@ -427,6 +431,7 @@ pub fn launch(
     let mut child = command
         .spawn()
         .with_context(|| format!("start {}", engine_exe.display()))?;
+    send(&events, UiEvent::Started { gpu, console });
     info!(
         pid = child.id(),
         runtime = gpu.label(),

@@ -14,7 +14,6 @@ $nvidiaTag = 'v1.3.1'
 $amdTag = 'amd-v1.3.1'
 $buildRoot = Join-Path $env:TEMP 'SixSevenLauncherBuild\4.00'
 $dxcRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
-$radioRepo = Join-Path $sourceRoot '..\tactu\GTA-VI-Spotify-Radio'
 
 function Get-SourceMetadata([string]$Repo, [string]$Name, [string]$Commit) {
     if (-not (Test-Path -LiteralPath (Join-Path $Repo 'Cargo.toml'))) {
@@ -88,16 +87,6 @@ $amdExe = Invoke-LarpBuild 'amd' $amdRepo $amd.Commit $amdTag
 $intelExe = Invoke-LarpBuild 'intel' $intelRepo $intel.Commit $intelTag
 $miniXsExe = Invoke-MiniXSBuild $miniXsRepo $miniXsCommit
 
-$radioManifest = Join-Path $radioRepo 'asi\Cargo.toml'
-if (-not (Test-Path -LiteralPath $radioManifest)) { throw "VI Radio source not found: $radioManifest" }
-$radioTarget = Join-Path $buildRoot 'target\vi-radio'
-$env:CARGO_TARGET_DIR = $radioTarget
-Write-Host "Compiling VI Radio ASI from $radioManifest"
-& cargo build --offline --release --locked --manifest-path $radioManifest
-if ($LASTEXITCODE -ne 0) { throw 'VI Radio ASI compilation failed.' }
-$radioDll = Join-Path $radioTarget 'release\vi_radio.dll'
-if (-not (Test-Path -LiteralPath $radioDll -PathType Leaf)) { throw "VI Radio build did not produce vi_radio.dll: $radioDll" }
-
 $offlineRuntimeSource = Join-Path $launcherRoot '..\Launcher-Linux\runtime\larp\bin'
 $offlineRuntime = Join-Path $launcherRoot 'offline-runtime'
 foreach ($required in @('D3D12\D3D12Core.dll', 'D3D12\d3d12SDKLayers.dll', 'fsr\amd_fidelityfx_loader_dx12.dll', 'fsr\amd_fidelityfx_upscaler_dx12.dll', 'fsr\amd_fidelityfx_framegeneration_dx12.dll', 'shader-replace')) {
@@ -111,9 +100,11 @@ $offlineRuntimeIntel = Join-Path $offlineRuntime 'intel\bin'
 $offlineRuntimeMiniXS = Join-Path $offlineRuntime 'minixs\bin'
 $savedSdl = Join-Path $buildRoot 'assets\SDL3.dll'
 $savedMfg = Join-Path $buildRoot 'assets\MiniXS\mfg\MFGUnlocker.dll'
+$savedRadioAsi = Join-Path $buildRoot 'assets\vi_radio.asi'
 $savedRadioToml = Join-Path $buildRoot 'assets\vi_radio.toml'
 $oldSdl = Join-Path $offlineRuntimeNvidia 'SDL3.dll'
 $oldMfg = Join-Path $offlineRuntimeMiniXS 'mfg\MFGUnlocker.dll'
+$oldRadioAsi = Join-Path $offlineRuntime 'vi_radio.asi'
 $oldRadioToml = Join-Path $offlineRuntime 'vi_radio.toml'
 if (Test-Path -LiteralPath $oldSdl) {
     New-Item -ItemType Directory -Force -Path (Split-Path $savedSdl -Parent) | Out-Null
@@ -124,6 +115,10 @@ if (-not (Test-Path -LiteralPath $oldMfg -PathType Leaf)) {
 }
 New-Item -ItemType Directory -Force -Path (Split-Path $savedMfg -Parent) | Out-Null
 Copy-Item -LiteralPath $oldMfg -Destination $savedMfg -Force
+if (Test-Path -LiteralPath $oldRadioAsi -PathType Leaf) {
+    New-Item -ItemType Directory -Force -Path (Split-Path $savedRadioAsi -Parent) | Out-Null
+    Copy-Item -LiteralPath $oldRadioAsi -Destination $savedRadioAsi -Force
+}
 if (Test-Path -LiteralPath $oldRadioToml -PathType Leaf) {
     New-Item -ItemType Directory -Force -Path (Split-Path $savedRadioToml -Parent) | Out-Null
     Copy-Item -LiteralPath $oldRadioToml -Destination $savedRadioToml -Force
@@ -153,9 +148,13 @@ foreach ($entry in @(@{ Name = 'nvidia'; Tag = $nvidiaTag; Commit = $nvidia.Comm
 $mfgBundle = Join-Path $offlineRuntimeMiniXS 'mfg'
 New-Item -ItemType Directory -Force -Path $mfgBundle | Out-Null
 Copy-Item -LiteralPath $savedMfg -Destination (Join-Path $mfgBundle 'MFGUnlocker.dll') -Force
-Copy-Item -LiteralPath $radioDll -Destination (Join-Path $offlineRuntime 'vi_radio.asi') -Force
+if (Test-Path -LiteralPath $savedRadioAsi -PathType Leaf) {
+    Copy-Item -LiteralPath $savedRadioAsi -Destination (Join-Path $offlineRuntime 'vi_radio.asi') -Force
+    Remove-Item -LiteralPath $savedRadioAsi -Force
+}
 if (Test-Path -LiteralPath $savedRadioToml -PathType Leaf) {
     Copy-Item -LiteralPath $savedRadioToml -Destination (Join-Path $offlineRuntime 'vi_radio.toml') -Force
+    Remove-Item -LiteralPath $savedRadioToml -Force
 }
 $streamlineSource = Join-Path $launcherRoot '..\.DLSS\Streamline'
 $requiredStreamline = @('sl.interposer.dll', 'sl.common.dll', 'sl.dlss.dll', 'sl.dlss_g.dll', 'sl.reflex.dll', 'sl.pcl.dll', 'nvngx_dlss.dll', 'nvngx_dlssg.dll')
