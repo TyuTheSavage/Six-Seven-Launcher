@@ -7,6 +7,8 @@
 ## Features
 - Intuitive RustC launcher.
 - Path saving and critical fixed applied automatically.
+- Easy profile and settings swapping in-launcher.
+- Has [Spotify Radio](https://github.com/TyuTheSavage/GTA-VI-Spotify-Radio-Linux) integration.
 
 ## NVIDIA Features
 - DLSS Upscaling on NVIDIA GPUs with quality presets.
