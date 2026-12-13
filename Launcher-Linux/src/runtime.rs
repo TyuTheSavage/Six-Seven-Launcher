@@ -25,6 +25,7 @@ pub const AMD_TAG: &str = NVIDIA_TAG;
 pub enum Gpu { Nvidia, Amd }
 impl Gpu {
     pub fn label(self) -> &'static str { match self { Self::Nvidia => "NVIDIA · LARP", Self::Amd => "AMD · LARP" } }
+    pub fn tag(self) -> &'static str { match self { Self::Nvidia => NVIDIA_TAG, Self::Amd => AMD_TAG } }
     fn as_arg(self) -> &'static str { match self { Self::Nvidia => "nvidia", Self::Amd => "amd" } }
 }
 
