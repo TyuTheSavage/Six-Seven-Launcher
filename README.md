@@ -3,7 +3,7 @@
 - it uses Larp and MiniXS to maximize compatibility on all devices.
 - this project will not receive more updates, the main reason in-cause being the development of new launchers for different types of builds that already have their source opened and have non-standard integrations, difficult to document and implement.
 - this project can be updated from source, to a new build of Larp or MiniXS, with limited support for new features unless documented.
-- [i]thanks for the support and I am grateful I was a part of this phase of PC gaming[/i]
+- _thanks for the support and I am grateful I was a part of this phase of PC gaming_
 
 # Six-Seven Launcher by TyuTheSavage
 
