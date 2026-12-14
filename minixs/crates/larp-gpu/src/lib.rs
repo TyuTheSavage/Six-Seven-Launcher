@@ -16,6 +16,7 @@
 //! `present` (swap chain).
 
 mod submitzones;
+mod submitahead;
 mod foldsends;
 pub mod framewaits;
 mod adapter;
@@ -110,6 +111,7 @@ pub mod queue;
 mod queues;
 pub mod reflex;
 pub mod regions;
+mod residency;
 pub mod resource;
 pub mod root;
 pub mod rootsize;
@@ -134,8 +136,9 @@ mod cullfirst;
 mod pickwatch;
 #[cfg(feature = "diagnostics")]
 mod texlevels;
-mod tdr;
+pub mod tdr;
 mod texture;
+mod thread_hooks;
 mod titleviews;
 pub mod planes;
 mod stall;
@@ -149,9 +152,11 @@ pub mod wcdemand;
 mod writers;
 
 pub use host::{
-    WindowMessageHandler, alt_enter, dispatch_presenter_message, on_every_report, on_failure,
-    on_frame_thread, on_presenter_message, on_report, set_borderless,
+    DisplayMode, WindowMessageHandler, alt_enter, dispatch_presenter_message, on_every_report,
+    on_failure, on_frame_thread, on_presenter_message, on_report, set_borderless,
+    set_display_mode,
 };
+pub use thread_hooks::on_background_thread;
 pub use overlay::perf::set_build_label;
 pub use output_mode::set_present_size;
 pub use hostmem::title_wc_heap;

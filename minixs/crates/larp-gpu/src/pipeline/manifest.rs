@@ -50,7 +50,7 @@ const MAX_MANIFEST_BYTES: u64 = 64 << 20;
 
 /// Variables of these names change nothing a blob's name follows from:
 /// runtime knobs, logging and this switch itself.
-const RUNTIME_ONLY: [&str; 18] = [
+const RUNTIME_ONLY: &[&str] = &[
     "LARP_PRELOAD",
     "LARP_KEEP_GRAPHICS_PIPELINES",
     "LARP_KEEP_DRAWN_PIPELINES",
@@ -63,15 +63,110 @@ const RUNTIME_ONLY: [&str; 18] = [
     "LARP_WORKER_STACK_MB",
     "LARP_LOG",
     "LARP_CARD_TIMES",
+    "LARP_GPU_PROFILE",
     "LARP_CAPTURE",
     "LARP_SCREENSHOT_DIR",
     "LARP_TRACY_FINE",
     "LARP_TRACY_WAIT",
     "LARP_DYNAMIC_VRAM",
+    "LARP_RESIDENCY_PRIORITY",
+    "LARP_RESIDENCY_ALIAS_POOL",
+    "LARP_PRESERVE_SR_LAYOUT",
+    "LARP_TILES_MOVE",
+    "LARP_RT_DEFER_UNMAP",
+    "LARP_SWEEP_STALE_KEPT",
+    "LARP_DSTORAGE_PRIORITY",
+    "LARP_AMBIENT_RED_SCRUB",
     "LARP_WARM_MANIFEST",
+    "LARP_INPUT_SCRIPT",
+    "LARP_CORES",
+    "LARP_CORES_BG",
+    "LARP_MOUSE_RAW_THREAD",
+    "LARP_FSR_VERSION",
+    "LARP_STALL_S",
+    "LARP_STACKS",
+    "LARP_STACKS_AT_KILL",
+    "LARP_SUBMIT_AHEAD",
+    // Input mapping, prompts and pad feedback (`larp_hle` `gameinput`): the
+    // launcher and F10 switch these between mnk and pad, and keeping them in
+    // the identity threw the manifest away on every change of controller.
+    "LARP_CONTROLS",
+    "LARP_PROMPTS",
+    "LARP_MOUSE_CAMERA",
+    "LARP_KEYBOARD_DRIVING",
+    "LARP_VEHICLE_AUTO_CENTER",
+    "LARP_KEYBOARD_LAYOUT",
+    "LARP_DS_HAPTICS",
+    "LARP_DS_LIGHTBAR",
+    "LARP_DS_TRIGGERS",
+    "LARP_DS_TRIGGER_STRENGTH",
+    "LARP_HAPTICS_GAIN_DB",
+    // Placed-texture alignment (`d3d12ma/shim.cpp`): heaps only, no pipeline.
+    "LARP_TIGHT_ALIGNMENT",
+    // Launcher / F10 / HUD / display / audio / worker runtime knobs that never
+    // affect D3D12 PSO bytecode or shader translation.
+    "LARP_LAUNCHER_SYNC",
+    "LARP_F10_SYNC_PATH",
+    "LARP_OVERLAY_SETTINGS_HINT",
+    "LARP_LIVE_FILE",
+    "LARP_KEYS_FILE",
+    "LARP_RESTART_EXIT_CODE",
+    "LARP_RELAUNCHED_FROM",
+    "LARP_ADAPTER",
+    "LARP_NO_CONSOLE",
+    "LARP_SKIP_BINK",
+    "LARP_NO_MODS",
+    "LARP_TITLE_WATCHDOG",
+    "LARP_NO_ADVISOR",
+    "LARP_D3D12_DRED",
+    "LARP_REFLEX_SLEEP",
+    "LARP_DISPLAY_MODE",
+    "LARP_STRETCH",
+    "LARP_FRAME_RATE",
+    "LARP_PERF_OVERLAY",
+    "LARP_PERF_OVERLAY_CORNER",
+    "LARP_STREAM_BUDGET",
+    "LARP_STREAM_BUDGET_MB",
+    "LARP_DSTORAGE_WORKERS",
+    "LARP_AUDIO_OFFLOAD",
+    "LARP_APU_ASYNC",
+    "LARP_APU_THREADS",
+    "LARP_DSP_ASYNC",
+    "LARP_DSP_THREADS",
+    "LARP_DSP_CONVOLVE",
+    "LARP_DSP_GAIN",
+    "LARP_CACHE_PRUNE",
+    "LARP_PIPELINE_CACHE_MAX_GB",
+    "LARP_SHADER_CACHE_MAX_GB",
+    "LARP_COMPILE_ASYNC",
+    "LARP_FOLD_SENDS",
+    "LARP_FAST_HEAP_TABLES",
 ];
 /// Nor do those with these prefixes.
-const RUNTIME_ONLY_PREFIXES: [&str; 3] = ["LARP_PRELOAD_", "LARP_LOG_", "LARP_CAPTURE_"];
+const RUNTIME_ONLY_PREFIXES: &[&str] = &[
+    "LARP_PRELOAD_",
+    "LARP_LOG_",
+    "LARP_CAPTURE_",
+    "LARP_SET_",
+    "LARP_OPT_",
+];
+/// Nor these folders and files: where larp keeps or finds things outside the
+/// title's pipelines (its data, the blobs' folder, which is in the identity as
+/// the folder itself, controls, and the upscaler, frame-generation and pad
+/// libraries). Not `LARP_SHADER_REPLACE` nor `LARP_GAME_DIR`.
+const PLACES: [&str; 11] = [
+    "LARP_DATA_DIR",
+    "LARP_CACHE_DIR",
+    "LARP_CONTROLS_INI",
+    "LARP_DLSS_PATH",
+    "LARP_FSR_PATH",
+    "LARP_DITTOSR_PATH",
+    "LARP_XESS_PATH",
+    "LARP_STREAMLINE_DIR",
+    "LARP_SDL_PATH",
+    "LARP_MFG_UNLOCKER",
+    "LARP_MFG_UNLOCKER_DLL",
+];
 
 /// `LARP_WARM_MANIFEST`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -547,6 +642,8 @@ fn translation_settings() -> [u8; 32] {
         u8::from(larp_shader::emit::join_edges()),
         u8::from(larp_shader::emit::early_depth_on()),
         u8::from(larp_shader::emit::loop_limit_keep()),
+        u8::from(larp_shader::emit::host_uses_native_f16()),
+        u8::from(larp_shader::emit::w32_barrier_opt()),
     ]);
     hash.update(&larp_shader::emit::host_rdna_float().to_le_bytes());
     let first_lane = larp_shader::emit::heap_first_lane().describe();
@@ -623,6 +720,7 @@ fn affects_blobs(key: &OsStr) -> bool {
     let key = key.to_string_lossy().to_ascii_uppercase();
     (key.starts_with("LARP_") || key.starts_with("VKD3D_"))
         && !RUNTIME_ONLY.contains(&key.as_str())
+        && !PLACES.contains(&key.as_str())
         && !RUNTIME_ONLY_PREFIXES.iter().any(|prefix| key.starts_with(prefix))
 }
 
@@ -693,9 +791,10 @@ mod tests {
             "LARP_PIPELINE_WAIT_MS", "LARP_PIPELINE_HOLD_PRIORITY", "LARP_WORKER_STACK_MB", "LARP_LOG",
             "LARP_LOG_FILE", "LARP_CARD_TIMES", "LARP_CAPTURE", "LARP_CAPTURE_FRAMES", "LARP_CAPTURE_WORLD",
             "LARP_SCREENSHOT_DIR", "LARP_TRACY_FINE", "LARP_TRACY_WAIT", "LARP_DYNAMIC_VRAM",
-            "LARP_WARM_MANIFEST", "larp_log", "PATH", "LARPX", "LARP_SHADER_REPLACE",
-            "LARP_NVIDIA_SHADOW_REPLACE", "VKD3D_CONFIG", "LARP_PRELOADX", "LARP_CAPTUREX",
-            "Larp_Pipeline_Blobs",
+            "LARP_WARM_MANIFEST", "LARP_INPUT_SCRIPT", "LARP_CORES", "LARP_CORES_BG",
+            "LARP_MOUSE_RAW_THREAD", "LARP_INPUT_SCRIPTX", "larp_log", "PATH", "LARPX",
+            "LARP_SHADER_REPLACE", "LARP_NVIDIA_SHADOW_REPLACE", "VKD3D_CONFIG", "LARP_PRELOADX",
+            "LARP_CAPTUREX", "Larp_Pipeline_Blobs",
         ];
         let env = blob_env(vars.iter().rev().map(|k| (OsString::from(k), OsString::from("v"))));
         let names: Vec<&[u8]> = env.iter().map(|(k, _)| k.as_slice()).collect();
@@ -703,6 +802,7 @@ mod tests {
             names,
             [
                 &b"LARP_CAPTUREX"[..],
+                b"LARP_INPUT_SCRIPTX",
                 b"LARP_NVIDIA_SHADOW_REPLACE",
                 b"LARP_PRELOADX",
                 b"LARP_SHADER_REPLACE",
@@ -721,6 +821,10 @@ mod tests {
             ("LARP_TRACY_WAIT", "10"),
             ("LARP_SCREENSHOT_DIR", "D:\\Shots"),
             ("LARP_DYNAMIC_VRAM", "0"),
+            ("LARP_INPUT_SCRIPT", "D:\\Bench\\run1\\script.txt"),
+            ("LARP_CORES", "ccd0"),
+            ("LARP_CORES_BG", "0"),
+            ("LARP_MOUSE_RAW_THREAD", "0"),
         ] {
             let mut recording = base.clone();
             recording
@@ -728,6 +832,37 @@ mod tests {
                 .extend(blob_env([(OsString::from(key), OsString::from(value))].into_iter()));
             let entries = decode(&bytes, &recording.identity())
                 .unwrap_or_else(|| panic!("{key} invalidated the manifest"));
+            assert_eq!(entries.get(&name(1)), Some(&name(2)));
+        }
+    }
+
+    /// Switching controller, prompts, pad feedback, an upscaler/frame-generation
+    /// library's folder, or texture placement keeps the warm manifest.
+    #[test]
+    fn changing_controls_places_or_texture_placement_reuses_the_warm_manifest() {
+        let base = parts();
+        let bytes = encode(&base.identity(), vec![(name(1), name(2))]);
+        for (key, value) in [
+            ("LARP_CONTROLS", "pad"),
+            ("LARP_PROMPTS", "playstation"),
+            ("LARP_MOUSE_CAMERA", "0"),
+            ("LARP_KEYBOARD_DRIVING", "1"),
+            ("LARP_KEYBOARD_LAYOUT", "azerty"),
+            ("LARP_DS_TRIGGERS", "0"),
+            ("LARP_HAPTICS_GAIN_DB", "-6"),
+            ("LARP_DATA_DIR", "D:\\Larp\\data"),
+            ("LARP_CACHE_DIR", "D:\\Larp\\cache"),
+            ("LARP_DLSS_PATH", "D:\\Dlss\\310.2"),
+            ("LARP_FSR_PATH", "D:\\Fsr"),
+            ("LARP_XESS_PATH", "D:\\Xess"),
+            ("LARP_STREAMLINE_DIR", "D:\\Streamline"),
+            ("LARP_MFG_UNLOCKER", "1"),
+            ("LARP_TIGHT_ALIGNMENT", "0"),
+        ] {
+            let mut run = base.clone();
+            run.env.extend(blob_env([(OsString::from(key), OsString::from(value))].into_iter()));
+            let entries =
+                decode(&bytes, &run.identity()).unwrap_or_else(|| panic!("{key} invalidated the manifest"));
             assert_eq!(entries.get(&name(1)), Some(&name(2)));
         }
     }
@@ -745,8 +880,9 @@ mod tests {
         for input in inputs {
             assert!(affects_blobs(OsStr::new(input)), "{input} is left out of the identity");
             assert!(!RUNTIME_ONLY.contains(&input), "{input} is listed as runtime-only");
+            assert!(!PLACES.contains(&input), "{input} is listed as a place");
         }
-        for knob in RUNTIME_ONLY {
+        for knob in RUNTIME_ONLY.iter().chain(PLACES.iter()) {
             assert!(!affects_blobs(OsStr::new(knob)), "{knob}");
         }
     }

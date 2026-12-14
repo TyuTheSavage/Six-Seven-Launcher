@@ -492,6 +492,7 @@ mod int_image_load_tests {
                 inputs: Vec::new(),
                 input_addr: 0,
                 db_shader_control: 0,
+                cb_shader_mask: 0xf,
                 patches: Vec::new(),
             },
             code: words.iter().flat_map(|w| w.to_le_bytes()).collect(),
@@ -582,8 +583,8 @@ mod int_image_load_tests {
     fn user_zero_is_for_nvidia_graphics_stages_only() {
         for (nvidia, stage, wanted) in [
             (true, HwStage::Ps, true),
-            (true, HwStage::Ms, true),
-            (true, HwStage::Vs, true),
+            (true, HwStage::Ms, false),
+            (true, HwStage::Vs, false),
             (true, HwStage::Cs, false),
             (false, HwStage::Ps, false),
             (false, HwStage::Ms, false),

@@ -21,8 +21,9 @@ mod play;
 mod run;
 mod shader;
 mod subrender;
+#[cfg(windows)]
+mod tdr_cmd;
 mod translate;
-mod weather;
 mod ziplogs;
 
 mod embedded_shaders {
@@ -211,6 +212,19 @@ enum Command {
     /// Bundle the latest logs and settings into a `.zip` with the Windows
     /// username stripped out for safe bug reports.
     ZipLogs,
+    /// Show or set Windows' GPU timeout (`TdrDelay`, `TdrDdiDelay`) so slow
+    /// frames are not reset as a hung GPU. Setting needs Administrator and a
+    /// restart of Windows.
+    #[cfg(windows)]
+    Tdr {
+        /// Seconds the GPU may take before Windows resets it (5 to 60). Only
+        /// raises: a value already at or above it is kept.
+        #[arg(long, value_name = "SECONDS")]
+        delay: Option<u32>,
+        /// Delete both values, back to Windows' defaults.
+        #[arg(long, conflicts_with = "delay")]
+        reset: bool,
+    },
     /// Inspect or set NVIDIA's shader heap (driver setting `0x001ABC0F`) to
     /// 1024 or 2048 MiB to prevent `0x887A0005` Device Lost crashes.
     #[cfg(windows)]
@@ -547,6 +561,8 @@ pub fn run_cli() -> Result<()> {
         Command::Config => show_config(),
         Command::ZipLogs => ziplogs::run(),
         #[cfg(windows)]
+        Command::Tdr { delay, reset } => tdr_cmd::command(delay, reset),
+        #[cfg(windows)]
         Command::NvProfile { mb, remove, exes } => {
             let names = nvprofile::exe_names(Some(&nvprofile::own_name()), &exes);
             if remove {
@@ -744,7 +760,7 @@ mod tests {
         let b_8_4k = resolve_run_auto_stream_budget_res(true, true, true, Some(3840 * 2160), None, None, vram_8gb).0.unwrap();
         let b_8_1440 = resolve_run_auto_stream_budget_res(true, true, true, Some(2560 * 1440), None, None, vram_8gb).0.unwrap();
         let b_8_1080 = resolve_run_auto_stream_budget_res(true, true, true, Some(1920 * 1080), None, None, vram_8gb).0.unwrap();
-        assert!(b_8_1080 > b_8_1440 && b_8_1440 >= b_8_4k && b_8_4k == 2400);
+        assert!(b_8_1080 > b_8_1440 && b_8_1440 > b_8_4k && b_8_4k == 1930);
         assert_eq!(
             resolve_run_auto_stream_budget_res(true, true, true, Some(3840 * 2160), None, None, vram_12gb)
                 .0,

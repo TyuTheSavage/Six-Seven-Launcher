@@ -1,2 +1,2 @@
 Six-Seven Launcher offline runtime
-minixs: MiniXS-d6be98d (d6be98d)
+minixs: MiniXS-166ab74 (166ab74)

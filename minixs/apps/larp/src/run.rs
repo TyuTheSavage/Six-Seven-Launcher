@@ -275,7 +275,6 @@ pub fn run(
     // SAFETY: the mapped title image; no title thread runs yet.
     unsafe { larp_hle::fov::install(&hash, image.base()) };
     crate::hooks::rain_height_range(&hash, image.base());
-    crate::weather::install(&hash, image.base());
     // The mouse on the world map (supported build only), before the title runs.
     // SAFETY: the mapped title image; no title thread runs yet.
     unsafe { larp_hle::mapmouse::install(image.base()) };
@@ -319,7 +318,7 @@ pub fn run(
         .map_err(|_| anyhow::anyhow!("title main thread panicked"))??;
     drop(_title_watchdog);
     larp_core::logging::out_line(&format!("title exited with {code}"));
-    Ok(())
+    larp_hle::modules::lifecycle::end_process_cleanly(code as i32);
 }
 
 /// The title's calls into the console's ray-tracing structure builder
@@ -805,7 +804,6 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
             _ => None,
         }),
         ("mfg_unlocker", "LARP_MFG_UNLOCKER", |v| (v == "1").then_some("1")),
-        ("weather_fix", "LARP_WEATHER_FIX", |v| (v == "1").then_some("1")),
         ("fg_backend", "LARP_FG_BACKEND", |v| match v {
             "ngx" => Some("ngx"),
             "streamline" => Some("streamline"),
@@ -836,7 +834,11 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
         }),
         ("advisor", "LARP_NO_ADVISOR", |v| (v == "0").then_some("1")),
         ("stretch", "LARP_STRETCH", |v| (v == "1").then_some("1")),
-        ("display_mode", "LARP_DISPLAY_MODE", |v| (v == "borderless").then_some("borderless")),
+        ("display_mode", "LARP_DISPLAY_MODE", |v| match v {
+            "borderless" => Some("borderless"),
+            "borderless-windowed" => Some("borderless-windowed"),
+            _ => None,
+        }),
     ];
     for (key, var, to) in vars {
         if std::env::var_os(var).is_some() {

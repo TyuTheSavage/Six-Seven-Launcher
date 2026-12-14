@@ -85,6 +85,63 @@ pub const SHIFT_STRUCTURE: u32 = 0x80;
 /// of them.
 pub const SLOT_TABLES: u8 = 252;
 
+/// `t<SLOT_DIRECT_BASE + k>` in [`ROOT_CBV_SPACE`]: a root SRV the host
+/// binds at the constants of a table's constant view the shader reads only
+/// at offsets fixed in its code (`emit::DirectConstant`), in place of
+/// that view's dword in the lists ([`SLOT_TABLES`]).
+pub const SLOT_DIRECT_BASE: u8 = 128;
+/// How many [`SLOT_DIRECT_BASE`] slots a shader may take.
+pub const MAX_DIRECT_SLOTS: u8 = 16;
+
+/// Whether root SRV `slot` is a table constant view's ([`SLOT_DIRECT_BASE`]).
+pub const fn is_direct_constant_slot(slot: u8) -> bool {
+    slot >= SLOT_DIRECT_BASE && slot < SLOT_DIRECT_BASE + MAX_DIRECT_SLOTS
+}
+
+/// Where the bytes a root SRV of a table's constant view reads lie
+/// (`larp-gpu`'s `draw::Constants`), for [`direct_plan`].
+/// Adapted from `RiceDee/larp` (`f5fc1751`, resolving `larpcity/larp#3458`, GPL-3.0-or-later).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DirectSource {
+    /// In the heap view of the card buffer: a list reads on to the buffer's end there.
+    Heap,
+    /// A host copy's bytes on the card, or a point-in-list copy of them: title memory
+    /// may not have them yet.
+    Card,
+    /// Bytes the CPU fills from title memory.
+    Cpu,
+}
+
+/// How a root SRV of a table's constant view reads `end` bytes ([`direct_plan`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DirectPlan {
+    /// At the view's bytes where they lie.
+    InPlace,
+    /// A copy of the view's first `copy` bytes, then zeros up to `end`: made on the
+    /// card for bytes on the card (`on_card`), filled from title memory otherwise.
+    Padded { copy: u64, on_card: bool },
+}
+
+/// How a root SRV of a table's constant view of `size` bytes reads the `end` bytes its
+/// shader reads, `room` bytes lying in its buffer from the view's first. A root SRV has
+/// no bounds, so it must read what the view's raw view in a list reads (`larp-gpu`'s
+/// `raw_at`): the view's bytes on to its size rounded up to 256, and zeros past that; in
+/// the heap view, on to the buffer's end. In place where every byte read is one of
+/// those; else a copy of the view's bytes with zeros after them.
+pub fn direct_plan(source: DirectSource, room: u64, size: u32, end: u32) -> DirectPlan {
+    let (size, end) = (u64::from(size), u64::from(end));
+    let readable = match source {
+        DirectSource::Heap => room,
+        DirectSource::Card | DirectSource::Cpu => room.min(size.next_multiple_of(256)),
+    };
+    if end <= readable {
+        return DirectPlan::InPlace;
+    }
+    // (Past the heap view's end only: all the buffer has left, as the list read it.)
+    let copy = if source == DirectSource::Heap { room } else { size.min(end) };
+    DirectPlan::Padded { copy, on_card: source != DirectSource::Cpu }
+}
+
 /// The bit of a constant view's dword in a table's list ([`SLOT_TABLES`])
 /// that says its constants lie in title memory the card reads in place.
 pub const CONSTANTS_IN_HEAP: u32 = 1 << 31;
@@ -220,6 +277,8 @@ pub(crate) mod flags {
     pub const TYPED_UAV_LOADS: u64 = 1 << 13;
     pub const WAVE_OPS: u64 = 1 << 19;
     pub const BARYCENTRICS: u64 = 1 << 22;
+    /// Native SM 6.2 16-bit types: `LowPrecisionPresent` (bit 5) + `UseNativeLowPrecision` (bit 23).
+    pub const NATIVE_LOW_PRECISION: u64 = (1 << 5) | (1 << 23);
     pub const INT64: u64 = 1 << 20;
     pub const ATOMIC_TYPED64: u64 = 1 << 27;
     pub const ATOMIC_HEAP64: u64 = 1 << 32;
@@ -713,22 +772,25 @@ impl Shader {
             super::lower::HeapFirstLane::Pixel => self.pixel,
             super::lower::HeapFirstLane::All => !super::lower::in_lane_pairs(),
         };
-        let (index, nonuniform) = if nonuniform || matches!(index, V::Const(_)) {
-            (index, nonuniform)
+        let (index, nonuniform, forced_nonuniform) = if nonuniform || matches!(index, V::Const(_)) {
+            (index, nonuniform, false)
         } else if match super::lower::heap_nonuniform() {
             super::lower::HeapNonuniform::None => false,
             super::lower::HeapNonuniform::Compute => compute,
             super::lower::HeapNonuniform::All => true,
             super::lower::HeapNonuniform::Programs(list) => list.contains(&super::by_hash::current_hash()),
         } {
-            (index, true)
+            (index, true, true)
         } else if first_lane {
             self.flags |= flags::WAVE_OPS;
             let i32t = self.t.i32;
             let first = self.op(block, "waveReadLaneFirst.i32", Attr::NoUnwind, i32t, 118, &[index]);
-            (first, false)
+            if let V::Inst(id) = first {
+                self.m.pinned_wave_reads.insert(id);
+            }
+            (first, false, false)
         } else {
-            (index, false)
+            (index, false, false)
         };
         // a view index past the host heap (`set_view_heap_limit`) reads its null slot instead
         let limit = VIEW_LIMIT.load(std::sync::atomic::Ordering::Relaxed);
@@ -765,6 +827,9 @@ impl Shader {
             218,
             &[index, s, n],
         );
+        if forced_nonuniform && let V::Inst(id) = h {
+            self.m.pinned_nonuniform_handles.insert(id);
+        }
         // a UAV (bit 12) of a program of ordered views: rasterizer ordered (bit 13)
         let props0 = if self.ordered_views && props.0 & 0x1000 != 0 {
             self.flags |= flags::ROVS;
@@ -880,7 +945,17 @@ impl Shader {
     }
 
     /// The finished container.
-    pub fn finish(mut self) -> Vec<u8> {
+    pub fn finish(self) -> Vec<u8> {
+        self.finish_observing(|_| {})
+    }
+
+    /// As `finish`, observing the cleaned module before metadata/DXIL emission.
+    #[cfg(test)]
+    pub(super) fn finish_with(self, inspect: impl FnOnce(&Self)) -> Vec<u8> {
+        self.finish_observing(inspect)
+    }
+
+    fn finish_observing(mut self, inspect: impl FnOnce(&Self)) -> Vec<u8> {
         let ud_size = (self.user_data * 4).next_multiple_of(16);
         self.fix_user_data_size(ud_size);
         // The clean-up, before anything is declared about the code: a
@@ -893,6 +968,7 @@ impl Shader {
             for (flag, used) in [
                 (flags::WAVE_OPS, used.wave_ops),
                 (flags::INT64, used.int64),
+                (flags::NATIVE_LOW_PRECISION, used.native_low_precision),
                 (flags::TYPED_UAV_LOADS, used.typed_uav_loads),
                 (flags::RESOURCE_HEAP, used.heap_views),
                 (flags::SAMPLER_HEAP, used.heap_samplers),
@@ -905,7 +981,27 @@ impl Shader {
         }
         // Adaptive Wave32 Mesh LocalSize=32 folding (must run after optimise() and before
         // metadata/PSV0 emission so declared threads match the folded module).
-        self.try_fold_mesh_wave32();
+        // When folding succeeds, run one post-fold optimise pass so LICM hoists group-invariant
+        // descriptor handles, table lookups, and CBV/matrix loads out of the folded 2..4-pass loop.
+        if self.try_fold_mesh_wave32() && passes != 0 {
+            self.m.optimise(passes);
+            let used = self.m.usage();
+            for (flag, used) in [
+                (flags::WAVE_OPS, used.wave_ops),
+                (flags::INT64, used.int64),
+                (flags::NATIVE_LOW_PRECISION, used.native_low_precision),
+                (flags::TYPED_UAV_LOADS, used.typed_uav_loads),
+                (flags::RESOURCE_HEAP, used.heap_views),
+                (flags::SAMPLER_HEAP, used.heap_samplers),
+                (flags::ATOMIC_TYPED64 | flags::ATOMIC_HEAP64, used.atomic64),
+            ] {
+                if !used {
+                    self.flags &= !flag;
+                }
+            }
+        }
+        inspect(&self);
+        self.m.native_low_precision = self.flags & flags::NATIVE_LOW_PRECISION != 0;
         let mut resources = None;
         let mut bindings = Vec::new();
         let i32c = |s: &mut Self, v: u32| {
@@ -1256,6 +1352,9 @@ impl Shader {
         if self.flags & flags::BARYCENTRICS != 0 {
             features |= 0x2_0000;
         }
+        if self.flags & flags::NATIVE_LOW_PRECISION != 0 {
+            features |= 0x4_0000;
+        }
         if self.flags & flags::RESOURCE_HEAP != 0 {
             features |= 0x200_0000;
         }
@@ -1545,6 +1644,67 @@ mod op_fast_path_tests {
     #[test]
     fn shader_op_fast_path_matches_slow_path_bit_exact() {
         assert_eq!(build_shader(true), build_shader(false));
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Read {
+        Byte,
+        Zero,
+        Undefined,
+    }
+
+    fn differs(plan: DirectPlan, source: DirectSource, room: u64, size: u32, end: u32) -> Option<u64> {
+        let (size, end) = (u64::from(size), u64::from(end));
+        let reach = if source == DirectSource::Heap { room } else { room.min(size.next_multiple_of(256)) };
+        let listed = |x| if x < reach { Read::Byte } else { Read::Zero };
+        let planned = |x| match plan {
+            DirectPlan::InPlace if x < room => Read::Byte,
+            DirectPlan::InPlace => Read::Undefined,
+            DirectPlan::Padded { copy, .. } if x < copy => Read::Byte,
+            DirectPlan::Padded { .. } => Read::Zero,
+        };
+        let marks = [0, size, size.next_multiple_of(256), room, end];
+        let mut at: Vec<u64> = marks.iter().flat_map(|&m| [m.saturating_sub(1), m]).filter(|&x| x < end).collect();
+        at.sort_unstable();
+        at.into_iter().find(|&x| {
+            planned(x) != listed(x)
+                && !(planned(x) == Read::Zero && (size..reach).contains(&x) && source != DirectSource::Heap)
+        })
+    }
+
+    #[test]
+    fn a_root_srv_of_a_constant_view_is_planned_to_read_what_a_list_reads() {
+        use DirectSource::{Card, Cpu, Heap};
+        let old_plan = |source, room: u64, size: u32, end: u32| {
+            let reach = if source == Cpu { room.min(u64::from(size).next_multiple_of(256)) } else { room };
+            if u64::from(end) <= reach {
+                DirectPlan::InPlace
+            } else {
+                DirectPlan::Padded { copy: u64::from(size.min(end)), on_card: false }
+            }
+        };
+        let mut old_differs = 0;
+        for source in [Heap, Card, Cpu] {
+            for size in [4u32, 16, 252, 256, 260, 512, 4096, 65536] {
+                for end in [4u32, 16, 256, 260, 512, 516, 4096, 65536] {
+                    let rounded = u64::from(size).next_multiple_of(256);
+                    for room in [rounded, rounded + 256, 1 << 20] {
+                        let plan = direct_plan(source, room, size, end);
+                        assert_eq!(differs(plan, source, room, size, end), None, "{source:?} {room} {size} {end}: {plan:?}");
+                        if let DirectPlan::Padded { copy, on_card } = plan {
+                            assert!(copy <= room && copy <= u64::from(end), "{source:?} {room} {size} {end}: {plan:?}");
+                            assert_eq!(on_card, source != Cpu);
+                        }
+                        old_differs += usize::from(differs(old_plan(source, room, size, end), source, room, size, end).is_some());
+                    }
+                }
+            }
+        }
+        assert!(old_differs > 0, "the check must distinguish the old unbounded card plan from list reads");
+        assert_eq!(direct_plan(Card, 1 << 20, 512, 48), DirectPlan::InPlace);
+        assert_eq!(direct_plan(Card, 1 << 20, 16, 512), DirectPlan::Padded { copy: 16, on_card: true });
+        assert_eq!(direct_plan(Cpu, 1 << 20, 16, 512), DirectPlan::Padded { copy: 16, on_card: false });
+        assert_eq!(direct_plan(Heap, 1 << 20, 16, 512), DirectPlan::InPlace);
     }
 }
 

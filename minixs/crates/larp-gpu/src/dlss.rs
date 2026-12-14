@@ -300,10 +300,16 @@ pub fn answers() -> bool {
 }
 
 /// The render size on the path DLSS or FSR answers for an output of `width` x
-/// `height`: each side the scale taken of the output's, to the nearest
-/// line of the title's grid ([`GRID`]) that is not past the output's.
+/// `height`: scaled modes align to whole 16-pixel tiles ([`GRID`]) so spatial
+/// filters and sixteenth-size targets never have partial tiles; native DLAA
+/// (`scale == 1.0` on DLSS) uses the exact output rectangle (e.g. `1920x1080`).
 pub fn render_size(width: i32, height: i32) -> (i32, i32) {
-    let scale = f64::from(f32::from_bits(taken() as u32));
+    let raw = taken();
+    let scale = f32::from_bits(raw as u32);
+    if upscaler_of(raw) == DLSS && scale == 1.0 {
+        return (width, height);
+    }
+    let scale = f64::from(scale);
     let side = |output: i32| {
         let lines = (f64::from(output) * scale / f64::from(GRID) + 0.5).floor() as i32;
         lines.min(output / GRID).max(1) * GRID
@@ -1450,6 +1456,8 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                 &crate::dlssfg::Dispatched {
                     depth: title_depth,
                     vectors: title_vectors,
+                    depth_state: read(desc, 0x48 + std::mem::offset_of!(crate::ffx::Resource, state)),
+                    vectors_state: read(desc, 0x78 + std::mem::offset_of!(crate::ffx::Resource, state)),
                     render,
                     upscale,
                     vectors_scale: scale,

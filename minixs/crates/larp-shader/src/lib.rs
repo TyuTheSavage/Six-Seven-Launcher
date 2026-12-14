@@ -64,8 +64,10 @@ pub fn sources() -> &'static [&'static str] {
         include_str!("emit/host.rs"),
         include_str!("emit/intersect.rs"),
         include_str!("emit/lower.rs"),
+        include_str!("emit/lower/direct.rs"),
         include_str!("emit/lower/int_image.rs"),
         include_str!("emit/lower/perm.rs"),
+        include_str!("emit/lower/w32_barrier.rs"),
         include_str!("emit/made.rs"),
         include_str!("emit/mod.rs"),
         include_str!("emit/own_bits.rs"),
@@ -95,12 +97,14 @@ pub fn sources() -> &'static [&'static str] {
 /// what a kept translation was made with.
 pub const SWITCHES: &[&str] = &[
     "LARP_BVH_FENCES",
+    "LARP_CLASSIFIER_UINT",
     "LARP_COHERENT_VIEWS",
     "LARP_EARLY_DEPTH",
     "LARP_HEAP_FIRST_LANE",
     "LARP_HEAP_NONUNIFORM",
     "LARP_HOST_MAX_WAVE",
     "LARP_JOIN_EDGES",
+    "LARP_LDS_MEET_ALL",
     "LARP_LICM_CBUF",
     "LARP_LOOP_EXIT",
     "LARP_LOOP_LIMIT_KEEP",
@@ -109,6 +113,7 @@ pub const SWITCHES: &[&str] = &[
     "LARP_MESH_LS32",
     "LARP_QUAD_LIVE",
     "LARP_RDNA_FLOAT",
+    "LARP_SELECTIVE_SKIPS",
     "LARP_SHADER_LOOP_LIMIT",
     "LARP_SHADER_OPT",
 ];

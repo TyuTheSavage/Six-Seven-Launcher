@@ -11,6 +11,10 @@
 //!   Raw Input look does not stall at the window edges
 //! - On the world map the mouse is let go and drives the map (`crate::mapmouse`:
 //!   click = waypoint, drag = pan, wheel = zoom); it is taken back when the map closes
+//! - `F11`: analog trigger keys for minigames that want a trigger held part of the
+//!   way (the safe drill): the move right / left keys raise and lower the left
+//!   trigger, the D-pad up / down keys the right one, and each stays where it is left
+//!   (ported from upstream `larpcity/larp` PR #1579 by `fuloskop`, GPL-3.0-or-later)
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -85,6 +89,88 @@ static WHEEL_INVERT: AtomicBool = AtomicBool::new(false);
 /// scope, wheel up/down sends D-pad Up/Down zoom notches (`super::scopezoom`).
 static SCOPE_WHEEL_ZOOM: AtomicBool = AtomicBool::new(true);
 static SCOPE_ZOOM: Mutex<ScopeZoom> = Mutex::new(ScopeZoom::new());
+
+/// Analog trigger keys, `F11` (off at each start), for minigames that want
+/// a trigger held part of the way, such as the safe drill, which wants both
+/// triggers held at different pressures. While on, each trigger is a level
+/// that stays where it is left: the move right / move left keys raise and
+/// lower the left trigger, the D-pad up / down keys the right one. Those
+/// keys then move no stick and press no D-pad, and the mouse buttons press
+/// no trigger. `F11` again: off, both levels back to zero.
+/// Ported from upstream `larpcity/larp` PR #1579 by `fuloskop` (GPL-3.0-or-later).
+static ANALOG_TRIGGERS: AtomicBool = AtomicBool::new(false);
+/// How long a held key takes to move a trigger all the way, from released to
+/// fully pressed or back.
+const ANALOG_TRIGGER_SWING_MS: f32 = 800.0;
+
+struct TriggerLevels {
+    left: f32,
+    right: f32,
+    last: Option<Instant>,
+}
+
+const TRIGGERS_RELEASED: TriggerLevels = TriggerLevels {
+    left: 0.0,
+    right: 0.0,
+    last: None,
+};
+static TRIGGER_LEVELS: Mutex<TriggerLevels> = Mutex::new(TRIGGERS_RELEASED);
+
+fn move_trigger_level(level: f32, dir: i32, dt: f32, swing_ms: f32) -> f32 {
+    (level + dir.signum() as f32 * dt * 1000.0 / swing_ms).clamp(0.0, 1.0)
+}
+
+fn analog_trigger_dirs(cfg: &Bindings, keys: &[KeyState], mb: u32) -> (i32, i32) {
+    let dpad = |bit: u32| {
+        cfg.buttons
+            .iter()
+            .any(|&(vk, b)| b == bit && bound_vk_held(keys, mb, vk))
+    };
+    let pair = |up: bool, down: bool| i32::from(up) - i32::from(down);
+    let left = pair(
+        bound_vk_held(keys, mb, cfg.move_right),
+        bound_vk_held(keys, mb, cfg.move_left),
+    );
+    (left, pair(dpad(UP), dpad(DOWN)))
+}
+
+fn step_trigger_levels(
+    s: &mut TriggerLevels,
+    dirs: (i32, i32),
+    now: Instant,
+    swing_ms: f32,
+) -> (f32, f32) {
+    let dt = s
+        .last
+        .map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f32())
+        .min(0.1);
+    s.last = Some(now);
+    s.left = move_trigger_level(s.left, dirs.0, dt, swing_ms);
+    s.right = move_trigger_level(s.right, dirs.1, dt, swing_ms);
+    (s.left, s.right)
+}
+
+fn analog_trigger_levels(cfg: &Bindings, keys: &[KeyState], mb: u32) -> (f32, f32) {
+    let dirs = analog_trigger_dirs(cfg, keys, mb);
+    let mut s = TRIGGER_LEVELS.lock().unwrap_or_else(|e| e.into_inner());
+    step_trigger_levels(&mut s, dirs, Instant::now(), ANALOG_TRIGGER_SWING_MS)
+}
+
+fn toggle_analog_triggers() -> bool {
+    let on = !ANALOG_TRIGGERS.fetch_xor(true, Ordering::SeqCst);
+    *TRIGGER_LEVELS.lock().unwrap_or_else(|e| e.into_inner()) = TRIGGERS_RELEASED;
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Diagnostics::Debug::MessageBeep;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONASTERISK, MB_OK};
+        // SAFETY: plays a system sound asynchronously; no pointers.
+        unsafe {
+            MessageBeep(if on { MB_ICONASTERISK } else { MB_OK });
+        }
+    }
+    tracing::info!(on, "mouse: analog trigger keys toggled (F11)");
+    on
+}
 /// Keyboard layout mode (`keyboard_layout` in `controls.ini` / `LARP_KEYBOARD_LAYOUT`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
@@ -2426,6 +2512,8 @@ struct MockOsState {
     register_result: bool,
     register_hook: Option<RegisterHook>,
     raw_mouse_delta: Option<(i32, i32)>,
+    raw_mouse_released: u32,
+    os_mouse_held: Option<u32>,
     foreground_hwnd: Option<usize>,
     ops: Vec<MockOsOp>,
     thread_cursor_counts: HashMap<std::thread::ThreadId, (usize, usize)>,
@@ -2707,10 +2795,120 @@ fn os_post_cursor_sync(hwnd: usize) {
 }
 
 #[cfg(windows)]
-fn os_raw_mouse_delta(lparam: isize) -> Option<(i32, i32)> {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct RawMouseEvent {
+    delta: Option<(i32, i32)>,
+    /// Logical `MB_*` bits released in this raw mouse packet (`RI_MOUSE_*_BUTTON_UP`).
+    released: u32,
+}
+
+/// Maps Win32 `RAWMOUSE.usButtonFlags` release bits (`RI_MOUSE_*_BUTTON_UP`) into
+/// logical `MB_*` bits, accounting for `SM_SWAPBUTTON` (left-handed Windows mouse).
+fn raw_button_up_mask(us_button_flags: u16, swapped: bool) -> u32 {
+    const RI_LEFT_UP: u16 = 0x0002;
+    const RI_RIGHT_UP: u16 = 0x0008;
+    const RI_MIDDLE_UP: u16 = 0x0020;
+    const RI_X1_UP: u16 = 0x0080;
+    const RI_X2_UP: u16 = 0x0200;
+
+    let mut mask = 0u32;
+    if us_button_flags & RI_LEFT_UP != 0 {
+        mask |= if swapped { MB_RIGHT } else { MB_LEFT };
+    }
+    if us_button_flags & RI_RIGHT_UP != 0 {
+        mask |= if swapped { MB_LEFT } else { MB_RIGHT };
+    }
+    if us_button_flags & RI_MIDDLE_UP != 0 {
+        mask |= MB_MIDDLE;
+    }
+    if us_button_flags & RI_X1_UP != 0 {
+        mask |= MB_X1;
+    }
+    if us_button_flags & RI_X2_UP != 0 {
+        mask |= MB_X2;
+    }
+    mask
+}
+
+/// Reconciles latched `MOUSE_BUTTONS` bits against the authoritative live OS button
+/// state (`os_held`). Only clears stale latched bits whose physical button is already
+/// released — never synthesizes presses from background clicks.
+/// Returns `(cleaned_mb, stale_bits_to_clear)`.
+#[inline]
+fn reconcile_mouse_buttons_with(latched: u32, os_held: u32) -> (u32, u32) {
+    let cleaned = latched & os_held;
+    let cleared = latched & !os_held;
+    (cleaned, cleared)
+}
+
+#[cfg(windows)]
+#[inline]
+fn os_mouse_buttons_swapped() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
+    // SAFETY: plain read-only Win32 system metric query.
+    unsafe { GetSystemMetrics(SM_SWAPBUTTON) != 0 }
+}
+
+/// Queries live OS physical state (`GetAsyncKeyState`) for ONLY the buttons currently
+/// set in `latched`, mapped back into logical `MB_*` bits (respecting `SM_SWAPBUTTON`).
+#[cfg(windows)]
+fn os_mouse_buttons_held(latched: u32) -> u32 {
+    if latched == 0 {
+        return 0;
+    }
     #[cfg(test)]
-    if let Some(delta) = with_mock_os(|mock| mock.raw_mouse_delta) {
-        return delta;
+    if let Some(mock_held) = with_mock_os(|mock| mock.os_mouse_held) {
+        // When `MockOsState` is installed without an explicit `os_mouse_held` override,
+        // trust `latched` so existing unit tests without simulated OS key state stay deterministic.
+        return mock_held.unwrap_or(latched);
+    }
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+    let swapped = os_mouse_buttons_swapped();
+    let (left_vk, right_vk) = if swapped { (0x02, 0x01) } else { (0x01, 0x02) };
+    let mut held = 0u32;
+    for (bit, vk) in [
+        (MB_LEFT, left_vk),
+        (MB_RIGHT, right_vk),
+        (MB_MIDDLE, 0x04),
+        (MB_X1, 0x05),
+        (MB_X2, 0x06),
+    ] {
+        // SAFETY: plain read-only Win32 key-state query.
+        if latched & bit != 0 && unsafe { GetAsyncKeyState(vk) } < 0 {
+            held |= bit;
+        }
+    }
+    held
+}
+
+/// Reads `MOUSE_BUTTONS` and clears any latched bit whose physical mouse button is
+/// already released according to the OS (`#671`: prevents stuck LMB/RMB triggers when
+/// a Win32 `WM_*BUTTONUP` message is missed or misrouted).
+fn read_reconciled_mouse_buttons() -> u32 {
+    let latched = MOUSE_BUTTONS.load(Ordering::Relaxed);
+    if latched == 0 {
+        return 0;
+    }
+    #[cfg(windows)]
+    {
+        let os_held = os_mouse_buttons_held(latched);
+        let (cleaned, cleared) = reconcile_mouse_buttons_with(latched, os_held);
+        if cleared != 0 {
+            MOUSE_BUTTONS.fetch_and(!cleared, Ordering::Relaxed);
+        }
+        cleaned
+    }
+    #[cfg(not(windows))]
+    {
+        latched
+    }
+}
+
+#[cfg(windows)]
+fn os_raw_mouse_event(lparam: isize) -> Option<RawMouseEvent> {
+    #[cfg(test)]
+    if let Some((delta, released)) = with_mock_os(|mock| (mock.raw_mouse_delta, mock.raw_mouse_released)) {
+        return (delta.is_some() || released != 0).then_some(RawMouseEvent { delta, released });
     }
     use windows_sys::Win32::UI::Input::{
         GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTHEADER, RID_INPUT, RIM_TYPEMOUSE,
@@ -2734,10 +2932,18 @@ fn os_raw_mouse_delta(lparam: isize) -> Option<(i32, i32)> {
         return None;
     }
     let m = unsafe { raw.data.mouse };
-    if (m.usFlags & 1) != 0 {
-        return None;
-    }
-    Some((m.lLastX, m.lLastY))
+    let button_flags = unsafe { m.Anonymous.Anonymous.usButtonFlags };
+    let released = if button_flags != 0 {
+        raw_button_up_mask(button_flags, os_mouse_buttons_swapped())
+    } else {
+        0
+    };
+    let delta = if (m.usFlags & 1) == 0 {
+        Some((m.lLastX, m.lLastY))
+    } else {
+        None
+    };
+    Some(RawMouseEvent { delta, released })
 }
 
 #[cfg(windows)]
@@ -2790,13 +2996,29 @@ unsafe extern "system" fn raw_mouse_wndproc(
     lparam: isize,
 ) -> isize {
     use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, WM_INPUT};
-    if msg == WM_INPUT && CAPTURED.load(Ordering::Relaxed) {
-        if MAP_OPEN_HINT.load(Ordering::Relaxed) || crate::settings::is_open() {
-            // Wake the game window thread so `handle_window_message` releases
-            // cursor capture immediately when World Map or F10 opens.
-            os_post_cursor_sync(capture_hwnd());
-        } else if let Some((dx, dy)) = os_raw_mouse_delta(lparam) {
-            feed_raw_mouse_delta(dx, dy);
+    if msg == WM_INPUT {
+        let captured = CAPTURED.load(Ordering::Relaxed);
+        let has_latched = MOUSE_BUTTONS.load(Ordering::Relaxed) != 0;
+        if captured || has_latched {
+            if captured && (MAP_OPEN_HINT.load(Ordering::Relaxed) || crate::settings::is_open()) {
+                // Wake the game window thread so `handle_window_message` releases
+                // cursor capture immediately when World Map or F10 opens.
+                os_post_cursor_sync(capture_hwnd());
+            }
+            if let Some(ev) = os_raw_mouse_event(lparam) {
+                // Always honour raw HID button-up transitions unconditionally so a dropped
+                // or misrouted Win32 `WM_*BUTTONUP` can never leave LMB/RMB stuck held.
+                if ev.released != 0 {
+                    MOUSE_BUTTONS.fetch_and(!ev.released, Ordering::Relaxed);
+                }
+                if captured
+                    && !MAP_OPEN_HINT.load(Ordering::Relaxed)
+                    && !crate::settings::is_open()
+                    && let Some((dx, dy)) = ev.delta
+                {
+                    feed_raw_mouse_delta(dx, dy);
+                }
+            }
         }
     }
     // SAFETY: Win32 requires DefWindowProcW on WM_INPUT so the system frees the input buffer.
@@ -3379,9 +3601,7 @@ pub fn handle_window_message(
             false
         }
         wm::WM_LBUTTONUP => {
-            if !is_captured() || owns_capture(target) {
-                MOUSE_BUTTONS.fetch_and(!MB_LEFT, Ordering::Relaxed);
-            }
+            MOUSE_BUTTONS.fetch_and(!MB_LEFT, Ordering::Relaxed);
             false
         }
         wm::WM_RBUTTONDOWN => {
@@ -3391,9 +3611,7 @@ pub fn handle_window_message(
             false
         }
         wm::WM_RBUTTONUP => {
-            if !is_captured() || owns_capture(target) {
-                MOUSE_BUTTONS.fetch_and(!MB_RIGHT, Ordering::Relaxed);
-            }
+            MOUSE_BUTTONS.fetch_and(!MB_RIGHT, Ordering::Relaxed);
             false
         }
         wm::WM_MBUTTONDOWN => {
@@ -3407,9 +3625,7 @@ pub fn handle_window_message(
             false
         }
         wm::WM_MBUTTONUP => {
-            if !is_captured() || owns_capture(target) {
-                MOUSE_BUTTONS.fetch_and(!MB_MIDDLE, Ordering::Relaxed);
-            }
+            MOUSE_BUTTONS.fetch_and(!MB_MIDDLE, Ordering::Relaxed);
             false
         }
         wm::WM_XBUTTONDOWN => {
@@ -3434,12 +3650,10 @@ pub fn handle_window_message(
         }
         wm::WM_XBUTTONUP => {
             let hi = (wparam >> 16) as u16;
-            if !is_captured() || owns_capture(target) {
-                if hi == 1 {
-                    MOUSE_BUTTONS.fetch_and(!MB_X1, Ordering::Relaxed);
-                } else if hi == 2 {
-                    MOUSE_BUTTONS.fetch_and(!MB_X2, Ordering::Relaxed);
-                }
+            if hi == 1 {
+                MOUSE_BUTTONS.fetch_and(!MB_X1, Ordering::Relaxed);
+            } else if hi == 2 {
+                MOUSE_BUTTONS.fetch_and(!MB_X2, Ordering::Relaxed);
             }
             false
         }
@@ -3486,6 +3700,9 @@ pub fn handle_window_message(
                         MENU_CAPTURE.store(MENU_CAP_IDLE, Ordering::Relaxed);
                         return true;
                     }
+                } else if wparam == 0x7A /* VK_F11 */ {
+                    toggle_analog_triggers();
+                    return true;
                 } else if wparam == 0x77 /* VK_F8 */
                     && crate::vehicle::auto_center_hook_active()
                 {
@@ -3507,11 +3724,21 @@ pub fn handle_window_message(
             false
         }
         wm::WM_INPUT => {
-            if RAW_THREAD_ACTIVE.load(Ordering::Acquire) || !owns_capture(target) {
+            if RAW_THREAD_ACTIVE.load(Ordering::Acquire) {
                 return false;
             }
-            if let Some((dx, dy)) = os_raw_mouse_delta(lparam) {
-                feed_raw_mouse_delta(dx, dy);
+            let captured = owns_capture(target);
+            let has_latched = MOUSE_BUTTONS.load(Ordering::Relaxed) != 0;
+            if !captured && !has_latched {
+                return false;
+            }
+            if let Some(ev) = os_raw_mouse_event(lparam) {
+                if ev.released != 0 {
+                    MOUSE_BUTTONS.fetch_and(!ev.released, Ordering::Relaxed);
+                }
+                if captured && let Some((dx, dy)) = ev.delta {
+                    feed_raw_mouse_delta(dx, dy);
+                }
             }
             false
         }
@@ -3550,14 +3777,9 @@ fn smooth_mouse_stick(dx: f32, dy: f32, sens: f32, invert_y: bool) -> (f32, f32)
         if dx != 0.0 || dy != 0.0 {
             f.last_motion = Some(now);
         }
-        if f.last_motion
-            .is_none_or(|t| now.duration_since(t).as_millis() >= 40)
-        {
-            f.vx = 0.0;
-            f.vy = 0.0;
-            return (0.0, 0.0);
-        }
-        // Exponential smoothing (~20 ms tau, matching Darner's mnk.rs)
+        // Smooth exponential velocity decay (~20 ms tau, matching Darner's mnk.rs)
+        // without an abrupt 40 ms hard-zero cutoff so slow/careful analog stick
+        // turning (e.g. safe dial minigames, #644) decays cleanly instead of snapping.
         let weight = 1.0 - (-dt / 0.020).exp();
         // Scale so `sensitivity = 1.0` maps ~800 counts/sec to full stick deflection
         // (responsive PC-like feel; scales linearly with `sensitivity` in controls.ini).
@@ -3567,6 +3789,16 @@ fn smooth_mouse_stick(dx: f32, dy: f32, sens: f32, invert_y: bool) -> (f32, f32)
         let target_y = dy * y_sign * scale;
         f.vx += weight * (target_x - f.vx);
         f.vy += weight * (target_y - f.vy);
+        if dx == 0.0
+            && dy == 0.0
+            && f.last_motion
+                .is_none_or(|t| now.duration_since(t).as_millis() >= 180)
+            && f.vx.hypot(f.vy) < 0.015
+        {
+            f.vx = 0.0;
+            f.vy = 0.0;
+            return (0.0, 0.0);
+        }
         (f.vx, f.vy)
     };
 
@@ -3574,9 +3806,11 @@ fn smooth_mouse_stick(dx: f32, dy: f32, sens: f32, invert_y: bool) -> (f32, f32)
     if length <= 0.001 {
         return (0.0, 0.0);
     }
-    // Darner radial deadzone clear (0.24 floor, linear to 1.0) preserving exact angle.
-    let gain = (0.24 + 0.76 * length.min(1.0)) / length;
-    ((vx * gain).clamp(-1.0, 1.0), (vy * gain).clamp(-1.0, 1.0))
+    // Darner radial deadzone clear (0.24 floor, linear to 1.0) preserving exact angle
+    // and clamping radially onto the unit circle (`hypot <= 1.0`).
+    let mag = (0.24 + 0.76 * length.min(1.0)).min(1.0);
+    let gain = mag / length;
+    (vx * gain, vy * gain)
 }
 
 fn bound_vk_held(keys: &[KeyState], mb: u32, vk: u8) -> bool {
@@ -3703,10 +3937,18 @@ fn apply_driving_overrides(
             0.0
         }
     };
+    let on_bound = |vk: u8| -> f32 {
+        if bound_vk_held(keys, mb, vk) {
+            1.0
+        } else {
+            0.0
+        }
+    };
     // Move up / down are gas / brake, Shift / Ctrl lean, and the handbrake key
     // sends A (in `eval_buttons`). In normal driving, LMB fires RB without RMB
-    // strobing the LB wheel; in Cinematic Camera, RMB / LMB stay LT / RT so
-    // `SPEED 1 / 2 / 3 [RMB] [LMB]` prompts work directly alongside W / S.
+    // strobing the LB wheel (unless LMB is explicitly bound to LT/RT); in
+    // Cinematic Camera, RMB / LMB stay LT / RT so `SPEED 1 / 2 / 3 [RMB] [LMB]`
+    // prompts work directly alongside W / S.
     // While the radial wheel is open, leave the on-foot LT / RT triggers
     // (RMB / LMB) intact for cycling items inside a slot without letting W / S
     // latch the triggers or LMB fire RB.
@@ -3715,9 +3957,12 @@ fn apply_driving_overrides(
             *left_trigger = (*left_trigger).max(on(cfg.move_down));
             *right_trigger = (*right_trigger).max(on(cfg.move_up));
         } else {
-            *left_trigger = on(cfg.left_trigger_vk).max(on(cfg.move_down));
-            *right_trigger = on(cfg.right_trigger_vk).max(on(cfg.move_up));
-            if (mb & MB_LEFT) != 0 {
+            *left_trigger = on_bound(cfg.left_trigger_vk).max(on(cfg.move_down));
+            *right_trigger = on_bound(cfg.right_trigger_vk).max(on(cfg.move_up));
+            if (mb & MB_LEFT) != 0
+                && cfg.left_trigger_vk != 0x01
+                && cfg.right_trigger_vk != 0x01
+            {
                 *buttons |= RIGHT_SHOULDER;
             }
         }
@@ -3906,7 +4151,7 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
     let wheel_open = crate::mousehook::refresh_radial_wheel_cache();
 
     let mb = if captured {
-        MOUSE_BUTTONS.load(Ordering::Relaxed)
+        read_reconciled_mouse_buttons()
     } else {
         0
     };
@@ -4003,6 +4248,14 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
             &mut left_x,
             &mut left_y,
         );
+    }
+
+    // Analog trigger keys (F11): the triggers are the keys' levels, and the
+    // keys that move them press no D-pad and move no stick.
+    if ANALOG_TRIGGERS.load(Ordering::Relaxed) {
+        buttons &= !(UP | DOWN);
+        left_x = 0.0;
+        (left_trigger, right_trigger) = analog_trigger_levels(&cfg, keys, mb);
     }
 
     // The world map's clicks (`crate::mapmouse`): short presses of A, B, X,
@@ -4984,6 +5237,8 @@ mod tests {
                 register_result: true,
                 register_hook: None,
                 raw_mouse_delta: None,
+                raw_mouse_released: 0,
+                os_mouse_held: None,
                 foreground_hwnd: None,
                 ops: Vec::new(),
                 thread_cursor_counts: HashMap::new(),
@@ -6045,5 +6300,137 @@ mod tests {
         assert_eq!(wheel_buttons(&mut zoom, 0, false, 3_010_000), 0);
         assert_eq!(wheel_buttons(&mut zoom, 0, true, 3_020_000), 0);
         assert_eq!(wheel_buttons(&mut zoom, -120, true, 4_000_000), DOWN);
+    }
+
+    #[test]
+    fn raw_button_up_mask_handles_all_buttons_and_swapped_hands() {
+        assert_eq!(raw_button_up_mask(0x0002, false), MB_LEFT);
+        assert_eq!(raw_button_up_mask(0x0008, false), MB_RIGHT);
+        assert_eq!(raw_button_up_mask(0x0002, true), MB_RIGHT);
+        assert_eq!(raw_button_up_mask(0x0008, true), MB_LEFT);
+        assert_eq!(raw_button_up_mask(0x0020 | 0x0080 | 0x0200, false), MB_MIDDLE | MB_X1 | MB_X2);
+        // Button-down bits must never be treated as releases.
+        assert_eq!(raw_button_up_mask(0x0001 | 0x0004 | 0x0010 | 0x0040 | 0x0100, false), 0);
+    }
+
+    #[test]
+    fn reconcile_mouse_buttons_clears_only_released_bits_without_fabricating_presses() {
+        // Stuck MB_LEFT cleared when OS reports only MB_RIGHT held; MB_RIGHT stays held.
+        assert_eq!(reconcile_mouse_buttons_with(MB_LEFT | MB_RIGHT, MB_RIGHT), (MB_RIGHT, MB_LEFT));
+        // Background OS hold when MOUSE_BUTTONS is 0 must never fabricate a latched press.
+        assert_eq!(reconcile_mouse_buttons_with(0, MB_LEFT | MB_RIGHT), (0, 0));
+        // Fully released OS clears all latched bits.
+        assert_eq!(reconcile_mouse_buttons_with(MB_LEFT | MB_RIGHT, 0), (0, MB_LEFT | MB_RIGHT));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn stuck_mouse_buttons_clear_on_poll_reconcile_and_raw_input_up() {
+        let _guard = MOUSE_TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _mock = MockOsGuard::install();
+        let _reset = CaptureStateReset::save_and_reset(false);
+        MNK_LIVE_ENABLED.store(true, Ordering::Relaxed);
+        // Simulate missed WM_LBUTTONUP / WM_RBUTTONUP leaving both triggers latched (#671).
+        MOUSE_BUTTONS.store(MB_LEFT | MB_RIGHT, Ordering::Relaxed);
+        // 1) Raw input release packet clears MB_LEFT immediately even if WM_LBUTTONUP was lost.
+        with_mock_os(|m| {
+            m.raw_mouse_delta = None;
+            m.raw_mouse_released = MB_LEFT;
+        });
+        let hwnd = 0x1234usize as windows_sys::Win32::Foundation::HWND;
+        assert!(!handle_window_message(hwnd, windows_sys::Win32::UI::WindowsAndMessaging::WM_INPUT, 0, 0));
+        assert_eq!(MOUSE_BUTTONS.load(Ordering::Relaxed), MB_RIGHT);
+
+        // 2) Poll-time OS reconciliation clears remaining stuck MB_RIGHT when OS says released.
+        with_mock_os(|m| {
+            m.raw_mouse_released = 0;
+            m.os_mouse_held = Some(0);
+        });
+        assert_eq!(read_reconciled_mouse_buttons(), 0);
+        assert_eq!(MOUSE_BUTTONS.load(Ordering::Relaxed), 0);
+
+        // 3) Unconditional WM_RBUTTONUP from any window clears latched MB_RIGHT.
+        MOUSE_BUTTONS.store(MB_RIGHT, Ordering::Relaxed);
+        let other = 0x5678usize as windows_sys::Win32::Foundation::HWND;
+        assert!(!handle_window_message(other, windows_sys::Win32::UI::WindowsAndMessaging::WM_RBUTTONUP, 0, 0));
+        assert_eq!(MOUSE_BUTTONS.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn a_trigger_level_moves_at_the_swing_rate_and_stays_where_it_is_left() {
+        assert!((move_trigger_level(0.0, 1, 0.4, 800.0) - 0.5).abs() < 1e-6);
+        assert!((move_trigger_level(0.5, -1, 0.2, 800.0) - 0.25).abs() < 1e-6);
+        assert_eq!(move_trigger_level(0.9, 1, 0.4, 800.0), 1.0);
+        assert_eq!(move_trigger_level(0.1, -1, 0.4, 800.0), 0.0);
+        assert_eq!(move_trigger_level(0.37, 0, 0.5, 800.0), 0.37);
+    }
+
+    #[test]
+    fn analog_trigger_keys_follow_the_move_and_dpad_bindings() {
+        let dirs = |cfg: &Bindings, held: &[u8]| {
+            let keys: Vec<KeyState> = held.iter().map(|&vk| ks(vk)).collect();
+            analog_trigger_dirs(cfg, &keys, 0)
+        };
+        let cfg = build_bindings(&HashMap::new());
+        assert_eq!(dirs(&cfg, b"D"), (1, 0));
+        assert_eq!(dirs(&cfg, b"A"), (-1, 0));
+        assert_eq!(dirs(&cfg, &[0x26]), (0, 1)); // Up
+        assert_eq!(dirs(&cfg, &[0x28]), (0, -1)); // Down
+        assert_eq!(dirs(&cfg, b"AD"), (0, 0));
+        assert_eq!(dirs(&cfg, &[b'W', b'S', 0x25, 0x27]), (0, 0));
+        assert_eq!(dirs(&cfg, &[]), (0, 0));
+        assert_eq!(dirs(&cfg, &[b'D', 0x26]), (1, 1));
+        assert_eq!(dirs(&cfg, &[b'A', 0x28]), (-1, -1));
+        assert_eq!(dirs(&cfg, &[b'D', 0x28]), (1, -1));
+        assert_eq!(dirs(&cfg, &[b'A', b'D', 0x26]), (0, 1));
+        assert_eq!(dirs(&cfg, &[b'D', 0x26, 0x28]), (1, 0));
+
+        let rebound = "move_left = J\nmove_right = L\ndpad_up = I\ndpad_down = K\n";
+        let cfg = build_bindings(&parse_ini_text(rebound));
+        assert_eq!(dirs(&cfg, b"LI"), (1, 1));
+        assert_eq!(dirs(&cfg, b"JK"), (-1, -1));
+        assert_eq!(dirs(&cfg, &[b'D', 0x26]), (0, 0));
+
+        let cfg = build_bindings(&parse_ini_text("dpad_up = Mouse4\n"));
+        assert_eq!(analog_trigger_dirs(&cfg, &[], MB_X1), (0, 1));
+        assert_eq!(analog_trigger_dirs(&cfg, &[], 0), (0, 0));
+
+        let cfg = build_bindings(&parse_ini_text("move_right = Mouse4\n"));
+        assert_eq!(analog_trigger_dirs(&cfg, &[], MB_X1), (1, 0));
+        assert_eq!(analog_trigger_dirs(&cfg, &[], 0), (0, 0));
+        assert_eq!(dirs(&cfg, b"D"), (0, 0));
+        assert_eq!(analog_trigger_dirs(&cfg, &[ks(b'A')], MB_X1), (0, 0));
+    }
+
+    #[test]
+    fn trigger_levels_ramp_on_their_own_and_stay_while_no_key_moves_them() {
+        let close = |got: f32, want: f32| assert!((got - want).abs() < 1e-4, "{got} != {want}");
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + std::time::Duration::from_millis(ms);
+        let mut s = TRIGGERS_RELEASED;
+        assert_eq!(step_trigger_levels(&mut s, (1, 1), at(0), 800.0), (0.0, 0.0));
+        for ms in [100, 200, 300, 400] {
+            step_trigger_levels(&mut s, (1, 1), at(ms), 800.0);
+        }
+        close(s.left, 0.5);
+        close(s.right, 0.5);
+        step_trigger_levels(&mut s, (0, 1), at(500), 800.0);
+        close(s.left, 0.5);
+        close(s.right, 0.625);
+        step_trigger_levels(&mut s, (1, -1), at(600), 800.0);
+        close(s.left, 0.625);
+        close(s.right, 0.5);
+        step_trigger_levels(&mut s, (0, 0), at(60_600), 800.0);
+        close(s.left, 0.625);
+        close(s.right, 0.5);
+        step_trigger_levels(&mut s, (1, 0), at(120_600), 800.0);
+        close(s.left, 0.75);
+        close(s.right, 0.5);
+        for ms in (120_700..=122_000).step_by(100) {
+            step_trigger_levels(&mut s, (1, -1), at(ms), 800.0);
+        }
+        assert_eq!((s.left, s.right), (1.0, 0.0));
     }
 }

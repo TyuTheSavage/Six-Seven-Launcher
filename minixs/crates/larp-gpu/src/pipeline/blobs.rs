@@ -237,6 +237,32 @@ fn store() -> Option<&'static Store> {
     }))
 }
 
+/// Builds a byte slice from a raw blob pointer and length: empty when `ptr` is null, `len` is
+/// 0, or `len` is over `isize::MAX` (more than a slice may hold).
+///
+/// # Safety
+/// When `ptr` is non-null and `0 < len <= isize::MAX as usize`, `ptr` must point to `len`
+/// readable, initialized bytes valid for `'a`.
+unsafe fn raw_blob_bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
+    if ptr.is_null() || len == 0 || len > isize::MAX as usize {
+        &[]
+    } else {
+        // SAFETY: caller guarantees `ptr` is valid for `len` initialized bytes.
+        unsafe { std::slice::from_raw_parts(ptr, len) }
+    }
+}
+
+/// `blob`'s bytes, for as long as `blob` is borrowed: empty when its pointer is null or its
+/// size is 0 or over `isize::MAX`. Callers treat empty as no blob.
+///
+/// # Safety
+/// The blob's pointer and size, where they pass those checks, describe bytes the blob keeps
+/// readable and unmoved while it is alive (the `ID3DBlob` contract).
+unsafe fn blob_bytes(blob: &windows::Win32::Graphics::Direct3D::ID3DBlob) -> &[u8] {
+    // SAFETY: caller ensures `blob` is live; null/zero/oversize pointers yield an empty slice.
+    unsafe { raw_blob_bytes(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize()) }
+}
+
 /// Under vkd3d-proton, what it takes a cached blob by, as 16 hex digits:
 /// a hash of the blob header's version, vendor and device, its build, its
 /// shader interface key and the driver's cache UUID
@@ -267,8 +293,7 @@ fn vkd3d_host() -> Option<&'static str> {
         // SAFETY: a live pipeline; the header is copied out before the blob is let go.
         let header = unsafe { pso.GetCachedBlob() }.ok().and_then(|blob| {
             // SAFETY: the blob's own bytes, alive until it is released.
-            let bytes =
-                unsafe { std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize()) };
+            let bytes = unsafe { blob_bytes(&blob) };
             // Version, vendor, device (12 bytes), a checksum of the
             // contents (4), then build, interface key and UUID (32).
             (bytes.len() >= 48).then(|| [&bytes[..12], &bytes[16..48]].concat())
@@ -836,14 +861,8 @@ fn pipeline_in<T>(
 fn cached_blob(pso: &ID3D12PipelineState) -> windows::core::Result<Arc<[u8]>> {
     // SAFETY: a live pipeline; the blob is copied out before it is released.
     let blob = unsafe { pso.GetCachedBlob()? };
-    // SAFETY: `blob` is a valid `ID3DBlob` returned by `GetCachedBlob`.
-    let size = unsafe { blob.GetBufferSize() };
-    if size == 0 {
-        return Ok(Arc::from([]));
-    }
-    // SAFETY: the nonempty blob owns these bytes until it is released.
-    let bytes = unsafe { std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), size) };
-    Ok(Arc::from(bytes))
+    // SAFETY: the blob's own bytes, alive until it is released.
+    Ok(Arc::from(unsafe { blob_bytes(&blob) }))
 }
 
 const WRITER_SHARDS: usize = 4;
@@ -978,6 +997,7 @@ fn catalog_writer() -> Option<&'static CatalogWriter> {
             }
             let (sender, jobs) = std::sync::mpsc::sync_channel::<()>(1);
             let spawned = std::thread::Builder::new().name("larp-pipeline-catalog".into()).spawn(move || {
+                crate::thread_hooks::background_thread();
                 // SAFETY: a plain call on our own thread.
                 unsafe {
                     use windows::Win32::System::Threading::*;
@@ -1023,6 +1043,7 @@ fn writers() -> Option<&'static [Writer]> {
                 let spawned = std::thread::Builder::new()
                     .name(format!("larp-pipeline-blobs-{idx}"))
                     .spawn(move || {
+                        crate::thread_hooks::background_thread();
                         // Below the title's threads and ours that it waits for.
                         // SAFETY: a plain call on our own thread.
                         unsafe {
@@ -1191,13 +1212,10 @@ pub(crate) fn flush_and_stop(timeout: Duration) {
     }
 }
 
-/// At the end (`end_title`): waits up to 2 s for the
-/// writer's queue to be written, then says the counts.
+/// At the end (`end_title` / clean exit): drains queued blob writes up to 2 s,
+/// closes and joins writer shards + catalog writer, then says the counts.
 pub(crate) fn end() {
-    let began = Instant::now();
-    while COUNTS.queue.load(Relaxed) > 0 && began.elapsed() < Duration::from_secs(2) {
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    flush_and_stop(Duration::from_secs(2));
     say("the end");
 }
 

@@ -14,6 +14,8 @@ $nvidiaCommit = '01a5913403c77f5f86823079791e963f92998daf'
 $amdCommit = '87f901788e88df0760a3dc486fed022a2755e2e5'
 $nvidiaTag = 'v1.3.1'
 $amdTag = 'amd-v1.3.1'
+$intelTag = 'intel-v1.3.1'
+$miniXsTag = 'v2.2.1'
 $buildRoot = Join-Path $env:TEMP 'SixSevenLauncherBuild\4.00'
 $dxcRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
 
@@ -90,11 +92,9 @@ else {
     $intelCommit = (& git -c "safe.directory=$intelRepo" -C $intelRepo rev-parse --short=12 HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $intelCommit) { throw "Could not read the Intel LARP Git revision: $intelRepo" }
     $intel = Get-SourceMetadata $intelRepo 'Intel LARP' $intelCommit
-    $intelTag = "intel-$intelCommit"
     $miniXsCommit = (& git -c "safe.directory=$miniXsRepo" -C $miniXsRepo rev-parse --short=7 HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $miniXsCommit) { throw "Could not read the MiniXS Git revision: $miniXsRepo" }
     $miniXs = @{ Commit = $miniXsCommit }
-    $miniXsTag = "MiniXS-$miniXsCommit"
 }
 Write-Host "NVIDIA runtime commit: $($nvidia.Commit)"
 Write-Host "AMD runtime commit:    $($amd.Commit)"
@@ -132,7 +132,6 @@ else {
     $amdExe = Invoke-LarpBuild 'amd' $amdRepo $amd.Commit $amdTag
     $intelExe = Invoke-LarpBuild 'intel' $intelRepo $intel.Commit $intelTag
     $miniXsExe = Invoke-MiniXSBuild $miniXsRepo $miniXs.Commit
-    $miniXsTag = "MiniXS-$($miniXs.Commit)"
 
 $offlineRuntimeSource = Join-Path $launcherRoot '..\Launcher-Linux\runtime\larp\bin'
 $offlineRuntime = Join-Path $launcherRoot 'offline-runtime'

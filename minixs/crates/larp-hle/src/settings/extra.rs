@@ -140,7 +140,6 @@ pub(super) const STARTS: &[Start] = &[
         first: Some("LARP_HAPTICS_GAIN_DB"),
     },
     Start { key: "mfg_unlocker", store: Store::Menu, values: OFF_ON, first: Some("LARP_MFG_UNLOCKER") },
-    Start { key: "weather_fix", store: Store::Menu, values: OFF_ON, first: Some("LARP_WEATHER_FIX") },
     Start {
         key: "fg_backend",
         store: Store::Menu,
@@ -181,7 +180,11 @@ pub(super) const STARTS: &[Start] = &[
     Start {
         key: "display_mode",
         store: Store::Menu,
-        values: &[("windowed", "look.display.windowed"), ("borderless", "look.display.borderless")],
+        values: &[
+            ("windowed", "look.display.windowed"),
+            ("borderless-windowed", "look.display.borderless_windowed"),
+            ("borderless", "look.display.borderless"),
+        ],
         first: Some("LARP_DISPLAY_MODE"),
     },
     Start { key: "hdr", store: Store::Menu, values: OFF_ON, first: Some("LARP_HDR") },
@@ -240,12 +243,12 @@ fn startup_menu_index(o: &Start) -> Option<usize> {
     let raw = match o.key {
         "display_mode" => std::env::var("LARP_DISPLAY_MODE")
             .ok()
-            .map(|v| {
-                if v.trim().eq_ignore_ascii_case("fullscreen") {
-                    "borderless".to_owned()
-                } else {
-                    v
+            .map(|v| match v.trim().to_ascii_lowercase().as_str() {
+                "fullscreen" => "borderless".to_owned(),
+                "borderless_windowed" | "windowed-borderless" | "windowed_borderless" => {
+                    "borderless-windowed".to_owned()
                 }
+                _ => v,
             })
             .or_else(|| {
                 std::env::var("VICTORY_FULLSCREEN")
@@ -370,7 +373,6 @@ pub(super) fn selection(s: &State, i: usize) -> Selection {
                         "display_mode"
                             | "hdr"
                             | "mfg_unlocker"
-                            | "weather_fix"
                             | "fg_backend"
                             | "fsr_version"
                             | "fsr_fg_version"
@@ -460,7 +462,12 @@ pub(super) fn set(s: &mut State, i: usize, to: usize) {
     s.sync.record(o.key, value);
     if o.key == "display_mode" {
         // Also at once, as Alt+Enter does.
-        let now = larp_gpu::set_borderless(value == "borderless");
+        let mode = match value {
+            "borderless" => larp_gpu::DisplayMode::Borderless,
+            "borderless-windowed" => larp_gpu::DisplayMode::BorderlessWindowed,
+            _ => larp_gpu::DisplayMode::Windowed,
+        };
+        let now = larp_gpu::set_display_mode(mode);
         println!("settings       menu: display_mode -> {}{}", name(o.values[to].1), if now { "" } else { " at the next start" });
         return;
     }
@@ -516,22 +523,19 @@ pub(super) fn set(s: &mut State, i: usize, to: usize) {
 /// variables `larp run` set from the menu's file are left out, so the new
 /// run reads that file again. False if the new run could not be started.
 pub(super) fn restart() -> bool {
-    let Ok(exe) = std::env::current_exe() else { return false };
-    let mut cmd = std::process::Command::new(exe);
-    cmd.args(std::env::args_os().skip(1));
-    for var in SET_BY_MENU.lock().unwrap_or_else(|e| e.into_inner()).iter() {
-        cmd.env_remove(var);
-    }
-    match cmd.spawn() {
-        Ok(_) => {
-            println!("settings       menu: restarting");
-            crate::modules::gameinput::shutdown();
-            std::process::exit(0);
-        }
-        Err(e) => {
-            println!("settings       menu: restart not started ({e})");
-            false
-        }
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let remove: Vec<&'static str> = SET_BY_MENU
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .copied()
+        .collect();
+    if crate::modules::lifecycle::relaunch_without_env(args, &remove) {
+        println!("settings       menu: restarting");
+        crate::modules::lifecycle::end_process_cleanly(0);
+    } else {
+        println!("settings       menu: restart not started");
+        false
     }
 }
 
@@ -656,11 +660,6 @@ mod tests {
 
     #[test]
     fn user_facing_feature_toggles_are_exposed_in_starts() {
-        let weather = &STARTS[start("weather_fix").expect("weather_fix")];
-        assert_eq!(weather.values, OFF_ON);
-        assert_eq!(weather.first, Some("LARP_WEATHER_FIX"));
-        assert!(!live_now(weather));
-
         let fg_backend = &STARTS[start("fg_backend").expect("fg_backend")];
         assert_eq!(fg_backend.values.iter().map(|v| v.0).collect::<Vec<_>>(), ["auto", "ngx", "streamline"]);
         assert_eq!(fg_backend.first, Some("LARP_FG_BACKEND"));
