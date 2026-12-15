@@ -211,10 +211,6 @@ class Handler(BaseHTTPRequestHandler):
             want = WANT
             route = ROUTE_ACTIVE
         try:
-            # Move an existing paused Spotify stream before asking MPRIS to resume it. If we
-            # wait until after playerctl play, its first audio can escape to the desktop sink.
-            if route:
-                route_audio(True)
             status = player_status()
             was_playing = status == "playing"
             drain_before_unroute = False
