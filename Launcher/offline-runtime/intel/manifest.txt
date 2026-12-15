@@ -1,2 +1,2 @@
 Six-Seven Launcher offline runtime
-intel: intel-v1.3.1 (166ab74f13f3)
+intel: intel-v1.3.1 (ade90bfbe88c)
